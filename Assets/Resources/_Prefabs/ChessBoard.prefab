@@ -54,7 +54,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 543d71609c5fb1246bece93b7e8b29fb, type: 2}
     - target: {fileID: 919132149155446097, guid: 440d697b22ea9474aab57ce7112e6edc, type: 3}
       propertyPath: m_Name
-      value: chessboard
+      value: ChessBoard
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -63,6 +63,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 440d697b22ea9474aab57ce7112e6edc, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7603319708755352688}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 440d697b22ea9474aab57ce7112e6edc, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -4928886407769387777}
   m_SourcePrefab: {fileID: 100100000, guid: 440d697b22ea9474aab57ce7112e6edc, type: 3}
 --- !u!1 &4318979342325678452 stripped
 GameObject:
@@ -84,3 +87,25 @@ MonoBehaviour:
   chessSize: 1
   width: 8
   height: 8
+  yOffset: 0.278
+--- !u!65 &-4928886407769387777
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4318979342325678452}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 8.830315, y: 0.8887683, z: 8.476322}
+  m_Center: {x: 0, y: 0, z: 0}

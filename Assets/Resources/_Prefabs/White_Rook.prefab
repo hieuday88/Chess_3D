@@ -54,7 +54,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 543d71609c5fb1246bece93b7e8b29fb, type: 2}
     - target: {fileID: 919132149155446097, guid: c8cc5464f803ca049ba1c1195ce9dbda, type: 3}
       propertyPath: m_Name
-      value: rook_01
+      value: White_Rook
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -63,6 +63,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c8cc5464f803ca049ba1c1195ce9dbda, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7026960819087308844}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c8cc5464f803ca049ba1c1195ce9dbda, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 455067300753310602}
   m_SourcePrefab: {fileID: 100100000, guid: c8cc5464f803ca049ba1c1195ce9dbda, type: 3}
 --- !u!1 &7776637318787247063 stripped
 GameObject:
@@ -84,3 +87,24 @@ MonoBehaviour:
   pieceType: 1
   isWhite: 1
   pos: {x: 0, y: 0}
+--- !u!65 &455067300753310602
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7776637318787247063}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.5192514, y: 0.641355, z: 0.49383742}
+  m_Center: {x: 0, y: 0.3206775, z: 0}

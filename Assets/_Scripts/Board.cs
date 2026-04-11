@@ -12,9 +12,12 @@ public class Board : Singleton<Board>
     [Header("Bù trừ vị trí (Offsets)")]
     public float yOffset = 0.22f;
 
+    private GameObject highlightPrefab = null;
+    private List<GameObject> activeHighlights = new List<GameObject>();
+
     void Start()
     {
-
+        highlightPrefab = Resources.Load<GameObject>("_Prefabs/Tile_Highlight");
     }
 
     // Hàm tính toán tọa độ chuẩn để quân cờ nằm chính giữa ô và khớp với bàn cờ hình ảnh
@@ -37,6 +40,23 @@ public class Board : Singleton<Board>
         float worldZ = transform.position.z + localZ;
 
         return new Vector3(worldX, worldY, worldZ);
+    }
+
+    public Vector2Int GetTileIndexFromHit(Vector3 hitPoint)
+    {
+        // 1. Tìm tọa độ X, Z của mép dưới cùng bên trái bàn cờ (ô 0,0)
+        float startX = transform.position.x - ((width / 2f) * chessSize);
+        float startZ = transform.position.z - ((height / 2f) * chessSize);
+
+        // 2. Tính khoảng cách từ điểm click chuột đến cái mép đó
+        float distanceFromStartX = hitPoint.x - startX;
+        float distanceFromStartZ = hitPoint.z - startZ;
+
+        // 3. Chia cho kích thước 1 ô và ép kiểu về số nguyên
+        int x = Mathf.FloorToInt(distanceFromStartX / chessSize);
+        int y = Mathf.FloorToInt(distanceFromStartZ / chessSize);
+
+        return new Vector2Int(x, y);
     }
 
     public void PlacePiece(ChessPiece.PieceType type, bool isWhite, Vector2Int pos, float rotateY = 0f)
@@ -97,5 +117,47 @@ public class Board : Singleton<Board>
         PlacePiece(ChessPiece.PieceType.Bishop, true, new Vector2Int(5, 7));
         PlacePiece(ChessPiece.PieceType.Knight, true, new Vector2Int(6, 7), -90f);
         PlacePiece(ChessPiece.PieceType.Rook, true, new Vector2Int(7, 7));
+    }
+
+    // Hàm này phải để public để GameManager có thể gọi được
+    public void ExecuteMove(ChessPiece piece, Vector2Int targetPos)
+    {
+        // 1. Dọn dẹp ô cũ: Gắn ô cũ trong mảng thành null
+        chess[piece.pos.x, piece.pos.y] = null;
+
+        // 2. Cập nhật dữ liệu mới: Gắn quân cờ vào ô mới trong mảng 
+        piece.pos = targetPos;
+        chess[targetPos.x, targetPos.y] = piece.gameObject;
+
+        // 3. Dịch chuyển mô hình 3D: Gọi lại hàm GetTileCenter có sẵn của bạn
+        // (Lưu ý: Nếu hàm GetTileCenter đang là private thì vẫn không sao vì nó được gọi ngay bên trong class Board)
+        piece.transform.position = GetTileCenter(targetPos.x, targetPos.y);
+
+        Debug.Log($"[Thực thi] Quân {piece.pieceType} đã dịch chuyển tới ô [{targetPos.x}, {targetPos.y}]");
+    }
+
+    public void ShowHighlights(List<Vector2Int> moves)
+    {
+        // Xóa hết highlight cũ trước khi vẽ highlight mới
+        ClearHighlights();
+
+        foreach (Vector2Int move in moves)
+        {
+            // Tận dụng lại hàm GetTileCenter để lấy tọa độ 3D chuẩn xác
+            Vector3 spawnPos = GetTileCenter(move.x, move.y);
+            // Tạo ra và add vào danh sách quản lý
+            GameObject highlight = Instantiate(highlightPrefab, spawnPos, Quaternion.identity);
+            activeHighlights.Add(highlight);
+        }
+    }
+
+    // Hàm 2: Xóa toàn bộ highlight
+    public void ClearHighlights()
+    {
+        foreach (GameObject highlight in activeHighlights)
+        {
+            Destroy(highlight);
+        }
+        activeHighlights.Clear(); // Xóa sạch bộ nhớ list
     }
 }

@@ -54,7 +54,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 543d71609c5fb1246bece93b7e8b29fb, type: 2}
     - target: {fileID: 919132149155446097, guid: cd20515f85a58364e8ed6b8b02c343da, type: 3}
       propertyPath: m_Name
-      value: knight_02
+      value: Black_Knight
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -63,6 +63,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: cd20515f85a58364e8ed6b8b02c343da, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4215132026443327988}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: cd20515f85a58364e8ed6b8b02c343da, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -5904586409870989510}
   m_SourcePrefab: {fileID: 100100000, guid: cd20515f85a58364e8ed6b8b02c343da, type: 3}
 --- !u!1 &5047516664645853741 stripped
 GameObject:
@@ -84,3 +87,24 @@ MonoBehaviour:
   pieceType: 2
   isWhite: 0
   pos: {x: 0, y: 0}
+--- !u!65 &-5904586409870989510
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5047516664645853741}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.5106623, y: 0.74321544, z: 0.4495663}
+  m_Center: {x: 0.031584933, y: 0.37160772, z: 0}

@@ -1,17 +1,6 @@
-using System.Collections;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Central game state manager: orchestrates turn system, rule enforcement, move history,
-/// and game phase transitions.
-/// 
-/// Separation of concerns:
-/// - GameState: pure game logic and state
-/// - GameManager: input handling and UI orchestration
-/// - Board: board rendering/physics synchronization
-/// - RulesEngine: rule checking (imported into GameState)
-/// </summary>
 public class GameState : MonoBehaviour
 {
     public static GameState Instance { get; private set; }
@@ -26,12 +15,12 @@ public class GameState : MonoBehaviour
     public bool IsWhiteToMove => isWhiteToMove;
     public BoardState BoardState => boardState;
 
-    // Events for UI/listeners to react to game state changes
+
     public System.Action<MoveData> OnMoveExecuted;
     public System.Action<GamePhase> OnPhaseChanged;
     public System.Action OnTurnChanged;
 
-    // Position repetition tracking for threefold draw rule
+
     private Dictionary<string, int> positionCounts = new Dictionary<string, int>();
 
     private void Awake()
@@ -49,7 +38,7 @@ public class GameState : MonoBehaviour
 
     private void InitializeGameState()
     {
-        // Create initial board state
+
         boardState = new BoardState();
         isWhiteToMove = true;
         currentPhase = GamePhase.Playing;
@@ -97,20 +86,16 @@ public class GameState : MonoBehaviour
         RegisterCurrentPosition();
     }
 
-    /// <summary>
-    /// Attempt to execute a move. Returns true if successful, false if illegal.
-    /// Updates board state, move history, turn, and game phase.
-    /// </summary>
     public bool TryExecuteMove(Vector2Int from, Vector2Int to)
     {
-        // Validate move legality
+
         if (!RulesEngine.IsMoveLegal(boardState, from, to, isWhiteToMove))
         {
             Debug.LogWarning($"[GameState] Illegal move attempted: {from} -> {to}");
             return false;
         }
 
-        // Create move data
+
         BoardState.PieceSnapshot? movingPiece = boardState.GetPieceAt(from);
         BoardState.PieceSnapshot? capturedPiece = boardState.GetPieceAt(to);
 
@@ -124,7 +109,7 @@ public class GameState : MonoBehaviour
             capturedPiece.HasValue ? capturedPiece.Value.type : null
         );
 
-        // Special move metadata
+
         bool isCastling = movingPiece.Value.type == ChessPiece.PieceType.King && Mathf.Abs(to.x - from.x) == 2;
         bool isEnPassant = movingPiece.Value.type == ChessPiece.PieceType.Pawn && from.x != to.x && !capturedPiece.HasValue && boardState.enPassantTarget == to;
         bool isPromotion = movingPiece.Value.type == ChessPiece.PieceType.Pawn && ((movingPiece.Value.isWhite && to.y == 0) || (!movingPiece.Value.isWhite && to.y == boardState.boardHeight - 1));
@@ -158,28 +143,28 @@ public class GameState : MonoBehaviour
             move.promotedTo = defaultPromotionPiece;
         }
 
-        // Update halfmove clock
+
         bool pawnMove = movingPiece.Value.type == ChessPiece.PieceType.Pawn;
         bool anyCapture = move.capturedPiece.HasValue;
         boardState.halfmoveClock = (pawnMove || anyCapture) ? 0 : boardState.halfmoveClock + 1;
 
-        // Update castling rights
+
         UpdateCastlingRights(movingPiece.Value, from, to, move);
 
-        // Update en passant target (only valid immediately after 2-square pawn move)
+
         boardState.enPassantTarget = new Vector2Int(-1, -1);
         if (movingPiece.Value.type == ChessPiece.PieceType.Pawn && Mathf.Abs(to.y - from.y) == 2)
         {
             boardState.enPassantTarget = new Vector2Int(from.x, (from.y + to.y) / 2);
         }
 
-        // Execute move on board state
+
         RulesEngine.ApplyMoveToState(boardState, from, to, move.promotedTo);
 
         move.moveNumber = boardState.moveHistory.Count;
         boardState.moveHistory.Add(move);
 
-        // Switch turn
+
         isWhiteToMove = !isWhiteToMove;
         boardState.isWhiteTurn = isWhiteToMove;
         if (isWhiteToMove)
@@ -188,7 +173,7 @@ public class GameState : MonoBehaviour
         }
         OnTurnChanged?.Invoke();
 
-        // Update game phase
+
         RegisterCurrentPosition();
 
         GamePhase newPhase = RulesEngine.DetermineGamePhase(boardState, isWhiteToMove);
@@ -207,7 +192,7 @@ public class GameState : MonoBehaviour
             OnPhaseChanged?.Invoke(currentPhase);
         }
 
-        // Notify listeners
+
         OnMoveExecuted?.Invoke(move);
 
         Debug.Log($"[GameState] Move executed: {move.ToAlgebraic()} - Phase: {currentPhase}");
@@ -216,7 +201,12 @@ public class GameState : MonoBehaviour
 
     private void UpdateCastlingRights(BoardState.PieceSnapshot movingPiece, Vector2Int from, Vector2Int to, MoveData move)
     {
-        // Moving king removes both castling rights for that side
+        int whiteBackRank = boardState.boardHeight - 1;
+        int blackBackRank = 0;
+        GetCastlingRookFilesForColor(true, out int whiteKingSideRookFile, out int whiteQueenSideRookFile);
+        GetCastlingRookFilesForColor(false, out int blackKingSideRookFile, out int blackQueenSideRookFile);
+
+
         if (movingPiece.type == ChessPiece.PieceType.King)
         {
             if (movingPiece.isWhite)
@@ -231,35 +221,46 @@ public class GameState : MonoBehaviour
             }
         }
 
-        // Moving rook removes corresponding side
+
         if (movingPiece.type == ChessPiece.PieceType.Rook)
         {
             if (movingPiece.isWhite)
             {
-                if (from == new Vector2Int(7, 7)) boardState.castlingRights[0] = false;
-                if (from == new Vector2Int(0, 7)) boardState.castlingRights[1] = false;
+                if (from == new Vector2Int(whiteKingSideRookFile, whiteBackRank)) boardState.castlingRights[0] = false;
+                if (from == new Vector2Int(whiteQueenSideRookFile, whiteBackRank)) boardState.castlingRights[1] = false;
             }
             else
             {
-                if (from == new Vector2Int(7, 0)) boardState.castlingRights[2] = false;
-                if (from == new Vector2Int(0, 0)) boardState.castlingRights[3] = false;
+                if (from == new Vector2Int(blackKingSideRookFile, blackBackRank)) boardState.castlingRights[2] = false;
+                if (from == new Vector2Int(blackQueenSideRookFile, blackBackRank)) boardState.castlingRights[3] = false;
             }
         }
 
-        // Capturing rook on initial square removes opponent rights
+
         if (move.capturedPiece.HasValue && move.capturedPiece.Value == ChessPiece.PieceType.Rook && move.capturedAt.HasValue)
         {
             Vector2Int cap = move.capturedAt.Value;
-            if (cap == new Vector2Int(7, 7)) boardState.castlingRights[0] = false;
-            if (cap == new Vector2Int(0, 7)) boardState.castlingRights[1] = false;
-            if (cap == new Vector2Int(7, 0)) boardState.castlingRights[2] = false;
-            if (cap == new Vector2Int(0, 0)) boardState.castlingRights[3] = false;
+            if (cap == new Vector2Int(whiteKingSideRookFile, whiteBackRank)) boardState.castlingRights[0] = false;
+            if (cap == new Vector2Int(whiteQueenSideRookFile, whiteBackRank)) boardState.castlingRights[1] = false;
+            if (cap == new Vector2Int(blackKingSideRookFile, blackBackRank)) boardState.castlingRights[2] = false;
+            if (cap == new Vector2Int(blackQueenSideRookFile, blackBackRank)) boardState.castlingRights[3] = false;
         }
     }
 
-    /// <summary>
-    /// Get all legally valid moves for a piece at position
-    /// </summary>
+    private void GetCastlingRookFilesForColor(bool isWhite, out int kingSideRookFile, out int queenSideRookFile)
+    {
+        int backRank = isWhite ? boardState.boardHeight - 1 : 0;
+        Vector2Int? kingPos = boardState.FindKing(isWhite);
+
+        int kingFile = kingPos.HasValue && kingPos.Value.y == backRank ? kingPos.Value.x : 4;
+        int leftDistance = kingFile;
+        int rightDistance = (boardState.boardWidth - 1) - kingFile;
+        bool kingSideIsRight = rightDistance <= leftDistance;
+
+        kingSideRookFile = kingSideIsRight ? boardState.boardWidth - 1 : 0;
+        queenSideRookFile = kingSideIsRight ? 0 : boardState.boardWidth - 1;
+    }
+
     public List<Vector2Int> GetLegalMovesForPiece(Vector2Int pos)
     {
         List<Vector2Int> legalMoves = new List<Vector2Int>();
@@ -279,17 +280,11 @@ public class GameState : MonoBehaviour
         return legalMoves;
     }
 
-    /// <summary>
-    /// Is the current player in check?
-    /// </summary>
     public bool IsCurrentPlayerInCheck()
     {
         return RulesEngine.IsKingInCheck(boardState, isWhiteToMove);
     }
 
-    /// <summary>
-    /// Is the game over? (Checkmate, stalemate, draw, resignation, etc.)
-    /// </summary>
     public bool IsGameOver()
     {
         return currentPhase switch
@@ -300,17 +295,11 @@ public class GameState : MonoBehaviour
         };
     }
 
-    /// <summary>
-    /// Get move history
-    /// </summary>
     public List<MoveData> GetMoveHistory()
     {
         return boardState.moveHistory;
     }
 
-    /// <summary>
-    /// Reset game to initial state
-    /// </summary>
     public void ResetGame()
     {
         InitializeGameState();
@@ -320,9 +309,6 @@ public class GameState : MonoBehaviour
         Debug.Log("[GameState] Game reset");
     }
 
-    /// <summary>
-    /// Get whose turn it is (for UI display)
-    /// </summary>
     public string GetCurrentPlayerName()
     {
         return isWhiteToMove ? "White" : "Black";
@@ -330,7 +316,7 @@ public class GameState : MonoBehaviour
 
     public void SetDefaultPromotionPiece(ChessPiece.PieceType pieceType)
     {
-        // Only valid promotion targets
+
         if (pieceType == ChessPiece.PieceType.Queen ||
             pieceType == ChessPiece.PieceType.Rook ||
             pieceType == ChessPiece.PieceType.Bishop ||

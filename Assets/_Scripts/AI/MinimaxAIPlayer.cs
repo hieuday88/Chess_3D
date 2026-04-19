@@ -4,6 +4,8 @@ using UnityEngine;
 public static class MinimaxAIPlayer
 {
     private static TranspositionTable transpositionTable = new TranspositionTable();
+    private static KillerHeuristic killerHeuristic = new KillerHeuristic(64);
+    private static HistoryHeuristic historyHeuristic = new HistoryHeuristic();
     private const int DefaultTimeBudgetMs = 1500;
     private const int DefaultNodeBudget = 200000;
     private const int MaxQuiescenceDepth = 8;
@@ -13,6 +15,16 @@ public static class MinimaxAIPlayer
     private static float searchDeadlineTime;
     private static bool searchAborted;
 
+    private static int telemetryNodesVisited;
+    private static int telemetryDepthReached;
+    private static float telemetryElapsedSeconds;
+    private static float telemetryNps;
+    private static int telemetryTranspositionProbes;
+    private static int telemetryTranspositionHits;
+    private static float telemetryTranspositionHitRate;
+    private static int searchMaxPlyVisited;
+    private static float searchStartedAtRealtime;
+
     public static bool TryPickMove(BoardState state, bool isWhiteTurn, int depth, out AIMove bestMove)
     {
         return TryPickMove(state, isWhiteTurn, depth, out bestMove, DefaultTimeBudgetMs, DefaultNodeBudget);
@@ -20,39 +32,166 @@ public static class MinimaxAIPlayer
 
     public static bool TryPickMove(BoardState state, bool isWhiteTurn, int depth, out AIMove bestMove, int timeBudgetMs, int nodeBudget)
     {
-        // Clear transposition table cho search mới
-        transpositionTable.Clear();
+        return TryPickMoveIterative(state, isWhiteTurn, depth, out bestMove, timeBudgetMs, nodeBudget);
+    }
+
+    public static bool TryPickMoveIterative(BoardState state, bool isWhiteTurn, int maxDepth, out AIMove bestMove, int timeBudgetMs, int nodeBudget)
+    {
         Zobrist.Initialize();
+        transpositionTable.Clear();
+        killerHeuristic.Reset();
+        historyHeuristic.OnNewSearch();
 
-        searchNodeCount = 0;
-        searchNodeBudget = Mathf.Max(1000, nodeBudget);
-        searchDeadlineTime = Time.realtimeSinceStartup + Mathf.Max(50, timeBudgetMs) / 1000f;
-        searchAborted = false;
-
-        List<AIMove> legalMoves = GetAllLegalMoves(state, isWhiteTurn);
-        if (legalMoves.Count == 0)
+        List<AIMove> fallbackMoves = GetAllLegalMoves(state, isWhiteTurn, 0);
+        if (fallbackMoves.Count == 0)
         {
             bestMove = default;
             return false;
         }
 
-        // Move Ordering: sắp xếp nước đi theo độ tốt
-        MoveOrdering.SortMoves(legalMoves, state, isWhiteTurn);
+        bestMove = fallbackMoves[0];
+
+        float hardDeadline = Time.realtimeSinceStartup + Mathf.Max(50, timeBudgetMs) / 1000f;
+        int totalNodeBudget = Mathf.Max(1000, nodeBudget);
+        int accumulatedNodes = 0;
+        bool hasCompletedIteration = false;
+
+        int safeMaxDepth = Mathf.Max(1, maxDepth);
+        int lastCompletedDepth = 0;
+        int lastDepthReached = 0;
+        int lastNodeCount = 0;
+        float lastElapsed = 0f;
+        float lastNps = 0f;
+        float lastHitRate = 0f;
+        for (int depth = 1; depth <= safeMaxDepth; depth++)
+        {
+            float now = Time.realtimeSinceStartup;
+            int remainingMs = Mathf.FloorToInt((hardDeadline - now) * 1000f);
+            if (remainingMs <= 15)
+            {
+                break;
+            }
+
+            int remainingNodes = Mathf.Max(1000, totalNodeBudget - accumulatedNodes);
+            AIMove iterationMove;
+            bool foundMove = TryPickMoveInternal(
+                state,
+                isWhiteTurn,
+                depth,
+                out iterationMove,
+                remainingMs,
+                remainingNodes,
+                false);
+
+            if (!foundMove)
+            {
+                break;
+            }
+
+            if (searchAborted)
+            {
+                break;
+            }
+
+            hasCompletedIteration = true;
+            bestMove = iterationMove;
+            accumulatedNodes += searchNodeCount;
+            lastCompletedDepth = depth;
+            lastDepthReached = telemetryDepthReached;
+            lastNodeCount = telemetryNodesVisited;
+            lastElapsed = telemetryElapsedSeconds;
+            lastNps = telemetryNps;
+            lastHitRate = telemetryTranspositionHitRate;
+        }
+
+        if (hasCompletedIteration)
+        {
+            telemetryDepthReached = Mathf.Max(lastCompletedDepth, lastDepthReached);
+            telemetryNodesVisited = lastNodeCount;
+            telemetryElapsedSeconds = lastElapsed;
+            telemetryNps = lastNps;
+            telemetryTranspositionHitRate = lastHitRate;
+            LogSearchTelemetry("Iterative", safeMaxDepth, telemetryDepthReached);
+        }
+
+        return true;
+    }
+
+    private static bool TryPickMoveInternal(
+        BoardState state,
+        bool isWhiteTurn,
+        int depth,
+        out AIMove bestMove,
+        int timeBudgetMs,
+        int nodeBudget,
+        bool resetHeuristics)
+    {
+        Zobrist.Initialize();
+        if (resetHeuristics)
+        {
+            transpositionTable.Clear();
+            killerHeuristic.Reset();
+            historyHeuristic.OnNewSearch();
+        }
+
+        searchNodeCount = 0;
+        searchNodeBudget = Mathf.Max(1000, nodeBudget);
+        searchDeadlineTime = Time.realtimeSinceStartup + Mathf.Max(50, timeBudgetMs) / 1000f;
+        searchAborted = false;
+        searchMaxPlyVisited = 0;
+        searchStartedAtRealtime = Time.realtimeSinceStartup;
+        telemetryTranspositionProbes = 0;
+        telemetryTranspositionHits = 0;
+
+        List<AIMove> legalMoves = GetAllLegalMoves(state, isWhiteTurn, 0);
+        if (legalMoves.Count == 0)
+        {
+            bestMove = default;
+            FinalizeSearchTelemetry(0);
+            if (resetHeuristics)
+            {
+                LogSearchTelemetry("AlphaBeta", depth, telemetryDepthReached);
+            }
+            return false;
+        }
+
+        MoveOrdering.SortMoves(legalMoves, state, isWhiteTurn, 0, killerHeuristic, historyHeuristic);
 
         int alpha = int.MinValue + 1;
         int beta = int.MaxValue - 1;
         int bestScore = isWhiteTurn ? int.MinValue + 1 : int.MaxValue - 1;
         bestMove = legalMoves[0];
 
-        foreach (AIMove move in legalMoves)
+        for (int moveIndex = 0; moveIndex < legalMoves.Count; moveIndex++)
         {
+            AIMove move = legalMoves[moveIndex];
             if (ShouldStopSearch())
             {
                 break;
             }
 
             BoardState next = SimulateMove(state, move, isWhiteTurn);
-            int score = Minimax(next, depth - 1, alpha, beta, !isWhiteTurn);
+            int score;
+            if (moveIndex == 0)
+            {
+                score = Minimax(next, depth - 1, alpha, beta, !isWhiteTurn, 1);
+            }
+            else if (isWhiteTurn)
+            {
+                score = Minimax(next, depth - 1, alpha, alpha + 1, false, 1);
+                if (score > alpha && score < beta)
+                {
+                    score = Minimax(next, depth - 1, alpha, beta, false, 1);
+                }
+            }
+            else
+            {
+                score = Minimax(next, depth - 1, beta - 1, beta, true, 1);
+                if (score < beta && score > alpha)
+                {
+                    score = Minimax(next, depth - 1, alpha, beta, true, 1);
+                }
+            }
 
             if (isWhiteTurn)
             {
@@ -84,20 +223,26 @@ public static class MinimaxAIPlayer
             Debug.Log($"[AI] Search cutoff reached (nodes={searchNodeCount}, depth={depth}).");
         }
 
+        FinalizeSearchTelemetry(depth);
+        if (resetHeuristics)
+        {
+            LogSearchTelemetry("AlphaBeta", depth, telemetryDepthReached);
+        }
+
         return true;
     }
 
-    private static int Minimax(BoardState state, int depth, int alpha, int beta, bool isWhiteTurn)
+    private static int Minimax(BoardState state, int depth, int alpha, int beta, bool isWhiteTurn, int ply)
     {
+        searchMaxPlyVisited = Mathf.Max(searchMaxPlyVisited, ply);
         searchNodeCount++;
         if (ShouldStopSearch())
         {
             return AdvancedEvaluator.Evaluate(state);
         }
 
-        // Kiểm tra Transposition Table
         ulong hash = Zobrist.GetHash(state);
-        if (transpositionTable.TryGetEntry(hash, depth, out int cachedScore))
+        if (TryGetTranspositionScore(hash, depth, out int cachedScore))
         {
             return cachedScore;
         }
@@ -105,7 +250,6 @@ public static class MinimaxAIPlayer
         GamePhase phase = RulesEngine.DetermineGamePhase(state, isWhiteTurn);
         if (phase == GamePhase.Checkmate)
         {
-            // Side to move is checkmated.
             int score = isWhiteTurn ? -100000 : 100000;
             if (!searchAborted)
             {
@@ -133,7 +277,7 @@ public static class MinimaxAIPlayer
             return score;
         }
 
-        List<AIMove> legalMoves = GetAllLegalMoves(state, isWhiteTurn);
+        List<AIMove> legalMoves = GetAllLegalMoves(state, isWhiteTurn, ply);
         if (legalMoves.Count == 0)
         {
             int score = AdvancedEvaluator.Evaluate(state);
@@ -147,19 +291,38 @@ public static class MinimaxAIPlayer
         if (isWhiteTurn)
         {
             int maxEval = int.MinValue + 1;
-            foreach (AIMove move in legalMoves)
+            for (int moveIndex = 0; moveIndex < legalMoves.Count; moveIndex++)
             {
+                AIMove move = legalMoves[moveIndex];
                 if (ShouldStopSearch())
                 {
                     break;
                 }
 
                 BoardState next = SimulateMove(state, move, true);
-                int eval = Minimax(next, depth - 1, alpha, beta, false);
+                int eval;
+                if (moveIndex == 0)
+                {
+                    eval = Minimax(next, depth - 1, alpha, beta, false, ply + 1);
+                }
+                else
+                {
+                    eval = Minimax(next, depth - 1, alpha, alpha + 1, false, ply + 1);
+                    if (eval > alpha && eval < beta)
+                    {
+                        eval = Minimax(next, depth - 1, alpha, beta, false, ply + 1);
+                    }
+                }
+
                 maxEval = Mathf.Max(maxEval, eval);
                 alpha = Mathf.Max(alpha, eval);
                 if (beta <= alpha)
                 {
+                    if (!IsCapturingMove(state, move))
+                    {
+                        killerHeuristic.Record(ply, move);
+                        historyHeuristic.Record(move, depth);
+                    }
                     break;
                 }
             }
@@ -171,19 +334,38 @@ public static class MinimaxAIPlayer
         }
 
         int minEval = int.MaxValue - 1;
-        foreach (AIMove move in legalMoves)
+        for (int moveIndex = 0; moveIndex < legalMoves.Count; moveIndex++)
         {
+            AIMove move = legalMoves[moveIndex];
             if (ShouldStopSearch())
             {
                 break;
             }
 
             BoardState next = SimulateMove(state, move, false);
-            int eval = Minimax(next, depth - 1, alpha, beta, true);
+            int eval;
+            if (moveIndex == 0)
+            {
+                eval = Minimax(next, depth - 1, alpha, beta, true, ply + 1);
+            }
+            else
+            {
+                eval = Minimax(next, depth - 1, beta - 1, beta, true, ply + 1);
+                if (eval < beta && eval > alpha)
+                {
+                    eval = Minimax(next, depth - 1, alpha, beta, true, ply + 1);
+                }
+            }
+
             minEval = Mathf.Min(minEval, eval);
             beta = Mathf.Min(beta, eval);
             if (beta <= alpha)
             {
+                if (!IsCapturingMove(state, move))
+                {
+                    killerHeuristic.Record(ply, move);
+                    historyHeuristic.Record(move, depth);
+                }
                 break;
             }
         }
@@ -216,7 +398,7 @@ public static class MinimaxAIPlayer
         return false;
     }
 
-    private static List<AIMove> GetAllLegalMoves(BoardState state, bool isWhiteTurn)
+    private static List<AIMove> GetAllLegalMoves(BoardState state, bool isWhiteTurn, int ply)
     {
         List<AIMove> moves = new List<AIMove>();
 
@@ -242,15 +424,13 @@ public static class MinimaxAIPlayer
             }
         }
 
-        // Move Ordering: sắp xếp nước đi theo độ tốt
-        MoveOrdering.SortMoves(moves, state, isWhiteTurn);
+        MoveOrdering.SortMoves(moves, state, isWhiteTurn, ply, killerHeuristic, historyHeuristic);
 
         return moves;
     }
 
     #region Quiescence Search - Helper Methods
 
-    /// <summary>Check if move captures an enemy piece</summary>
     private static bool IsCapturingMove(BoardState state, AIMove move)
     {
         var targetPiece = state.GetPieceAt(move.to);
@@ -259,11 +439,9 @@ public static class MinimaxAIPlayer
             return true;
         }
 
-        // En passant also counts as capture
         var movedPiece = state.GetPieceAt(move.from);
         if (movedPiece.HasValue && movedPiece.Value.type == ChessPiece.PieceType.Pawn)
         {
-            // En passant: pawn moves diagonally to empty square
             if (move.from.x != move.to.x && !targetPiece.HasValue)
             {
                 return true;
@@ -273,15 +451,6 @@ public static class MinimaxAIPlayer
         return false;
     }
 
-    /// <summary>Check if move gives check to opponent king</summary>
-    private static bool IsCheckingMove(BoardState state, AIMove move, bool isWhiteTurn)
-    {
-        // Simulate move and check if opponent is in check
-        BoardState simulated = SimulateMove(state, move, isWhiteTurn);
-        return RulesEngine.IsKingInCheck(simulated, !isWhiteTurn);
-    }
-
-    /// <summary>Check if move is a pawn promotion</summary>
     private static bool IsPromotionMove(BoardState state, AIMove move, bool isWhiteTurn)
     {
         var piece = state.GetPieceAt(move.from);
@@ -290,7 +459,6 @@ public static class MinimaxAIPlayer
             return false;
         }
 
-        // White pawns promote at rank 0, black at rank 7
         if (isWhiteTurn && move.to.y == 0)
         {
             return true;
@@ -303,7 +471,6 @@ public static class MinimaxAIPlayer
         return false;
     }
 
-    /// <summary>Generate only "noisy" moves: captures, checks, promotions</summary>
     private static List<AIMove> GenerateNoisyMoves(BoardState state, bool isWhiteTurn)
     {
         List<AIMove> noisyMoves = new List<AIMove>();
@@ -329,7 +496,6 @@ public static class MinimaxAIPlayer
 
                     AIMove move = new AIMove(from, to);
 
-                    // Keep quiescence selective to prevent tactical check loops from exploding tree size.
                     if (IsCapturingMove(state, move) || IsPromotionMove(state, move, isWhiteTurn))
                     {
                         noisyMoves.Add(move);
@@ -338,8 +504,7 @@ public static class MinimaxAIPlayer
             }
         }
 
-        // Sort noisy moves for better pruning
-        MoveOrdering.SortMoves(noisyMoves, state, isWhiteTurn);
+        MoveOrdering.SortMoves(noisyMoves, state, isWhiteTurn, 0, killerHeuristic, historyHeuristic);
 
         return noisyMoves;
     }
@@ -348,27 +513,21 @@ public static class MinimaxAIPlayer
 
     #region Quiescence Search - Main Algorithm
 
-    /// <summary>
-    /// Quiescence Search: Continue searching after depth=0 to evaluate quiet positions.
-    /// Searches only "noisy" moves (captures, checks, promotions) until position becomes stable.
-    /// Prevents horizon effect: AI won't miss defensive captures or tactics.
-    /// </summary>
     private static int QuiescenceSearch(BoardState state, int alpha, int beta, bool isWhiteTurn, int quiescenceDepth)
     {
         searchNodeCount++;
+        searchMaxPlyVisited = Mathf.Max(searchMaxPlyVisited, quiescenceDepth);
         if (ShouldStopSearch())
         {
             return AdvancedEvaluator.Evaluate(state);
         }
 
-        // Check Transposition Table
         ulong hash = Zobrist.GetHash(state);
-        if (transpositionTable.TryGetEntry(hash, 0, out int cachedScore))
+        if (TryGetTranspositionScore(hash, 0, out int cachedScore))
         {
             return cachedScore;
         }
 
-        // Stand-pat evaluation: if position is already good enough, return
         int standPat = AdvancedEvaluator.Evaluate(state);
 
         if (quiescenceDepth >= MaxQuiescenceDepth)
@@ -376,8 +535,6 @@ public static class MinimaxAIPlayer
             return standPat;
         }
 
-        // If white and already winning, or black and already losing, maybe don't search further
-        // This is the "stand-pat" concept: we can always choose to not capture anything
         if (standPat >= beta)
         {
             transpositionTable.StoreEntry(hash, 0, standPat, TranspositionTable.Flag.LowerBound);
@@ -389,7 +546,6 @@ public static class MinimaxAIPlayer
             alpha = standPat;
         }
 
-        // Check for checkmate/stalemate first
         GamePhase phase = RulesEngine.DetermineGamePhase(state, isWhiteTurn);
         if (phase == GamePhase.Checkmate)
         {
@@ -404,17 +560,14 @@ public static class MinimaxAIPlayer
             return 0;
         }
 
-        // Generate noisy moves (captures, checks, promotions)
         List<AIMove> noisyMoves = GenerateNoisyMoves(state, isWhiteTurn);
 
-        // No noisy moves = quiet position, return evaluation
         if (noisyMoves.Count == 0)
         {
             transpositionTable.StoreEntry(hash, 0, standPat, TranspositionTable.Flag.Exact);
             return standPat;
         }
 
-        // Search noisy moves
         if (isWhiteTurn)
         {
             int maxEval = standPat;
@@ -431,7 +584,7 @@ public static class MinimaxAIPlayer
                 alpha = Mathf.Max(alpha, eval);
                 if (beta <= alpha)
                 {
-                    break; // Beta cutoff
+                    break;
                 }
             }
             transpositionTable.StoreEntry(hash, 0, maxEval, TranspositionTable.Flag.Exact);
@@ -453,7 +606,7 @@ public static class MinimaxAIPlayer
                 beta = Mathf.Min(beta, eval);
                 if (beta <= alpha)
                 {
-                    break; // Alpha cutoff
+                    break;
                 }
             }
             transpositionTable.StoreEntry(hash, 0, minEval, TranspositionTable.Flag.Exact);
@@ -462,6 +615,39 @@ public static class MinimaxAIPlayer
     }
 
     #endregion
+
+    private static bool TryGetTranspositionScore(ulong hash, int depth, out int score)
+    {
+        telemetryTranspositionProbes++;
+        if (transpositionTable.TryGetEntry(hash, depth, out score))
+        {
+            telemetryTranspositionHits++;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void FinalizeSearchTelemetry(int requestedDepth)
+    {
+        telemetryNodesVisited = searchNodeCount;
+        telemetryDepthReached = Mathf.Min(Mathf.Max(0, requestedDepth), searchMaxPlyVisited);
+        telemetryElapsedSeconds = Mathf.Max(0.0001f, Time.realtimeSinceStartup - searchStartedAtRealtime);
+        telemetryNps = telemetryNodesVisited / telemetryElapsedSeconds;
+        telemetryTranspositionHitRate = telemetryTranspositionProbes > 0
+            ? (float)telemetryTranspositionHits / telemetryTranspositionProbes
+            : 0f;
+    }
+
+    private static void LogSearchTelemetry(string searchMode, int requestedDepth, int actualDepth)
+    {
+        Debug.Log(
+            $"[AI Telemetry] mode={searchMode} requestedDepth={requestedDepth} actualDepth={actualDepth} " +
+            $"nodes={telemetryNodesVisited} nps={telemetryNps:0} " +
+            $"ttHitRate={(telemetryTranspositionHitRate * 100f):0.0}% " +
+            $"ttHits={telemetryTranspositionHits}/{telemetryTranspositionProbes} " +
+            $"elapsedMs={(telemetryElapsedSeconds * 1000f):0.0} aborted={searchAborted}");
+    }
 
     private static BoardState SimulateMove(BoardState state, AIMove move, bool isWhiteTurn)
     {
@@ -474,7 +660,6 @@ public static class MinimaxAIPlayer
             return next;
         }
 
-        // Update castling rights based on moved piece.
         if (movingPiece.Value.type == ChessPiece.PieceType.King)
         {
             if (movingPiece.Value.isWhite)

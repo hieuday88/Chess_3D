@@ -1,28 +1,18 @@
 using System.Collections.Generic;
 using UnityEngine;
-
-/// <summary>
-/// Advanced Chess Position Evaluator
-/// Evaluates: Material + King Safety + Pawn Structure + Piece Mobility + Position (PST)
-/// Uses game-phase-based weights for accurate positional assessment
-/// </summary>
 public static class AdvancedEvaluator
 {
-    /// <summary>Evaluate board position with 5 components</summary>
     public static int Evaluate(BoardState state)
     {
-        // Determine game phase
         PieceSquareTable.GamePhase phase = PieceSquareTable.DetermineGamePhase(state);
         PieceSquareTable.EvaluationWeights weights = PieceSquareTable.GetWeights(phase);
 
-        // Calculate all components
         int material = EvaluateMaterial(state);
         int kingSafety = EvaluateKingSafety(state, phase);
         int pawnStructure = EvaluatePawnStructure(state, phase);
         int mobility = EvaluateMobility(state);
         int positionValue = EvaluatePosition(state, phase);
 
-        // Weighted sum
         int score =
             (material * weights.materialWeight) / 100 +
             (kingSafety * weights.kingSafetyWeight) / 100 +
@@ -35,7 +25,6 @@ public static class AdvancedEvaluator
 
     #region 1. Material Value
 
-    /// <summary>Piece values only (no position bonus)</summary>
     private static int EvaluateMaterial(BoardState state)
     {
         int score = 0;
@@ -59,12 +48,10 @@ public static class AdvancedEvaluator
 
     #region 2. King Safety
 
-    /// <summary>Evaluate king safety (shelter + openness + attacked pieces)</summary>
     private static int EvaluateKingSafety(BoardState state, PieceSquareTable.GamePhase phase)
     {
         int score = 0;
 
-        // Find kings
         var whiteKingPos = state.FindKing(true);
         var blackKingPos = state.FindKing(false);
 
@@ -81,20 +68,16 @@ public static class AdvancedEvaluator
     {
         int score = 0;
 
-        // 1. Pawn shelter (pawns protecting king)
         score += CountPawnShelter(state, kingPos, isWhite) * 10;
 
-        // 2. King in center penalty (especially in opening)
         if (IsKingInCenter(kingPos))
         {
             score -= phase == PieceSquareTable.GamePhase.Endgame ? -50 : 50;
         }
 
-        // 3. Count attacking pieces near king
         int attackers = CountAttackersNearKing(state, kingPos, !isWhite);
         score -= attackers * 30;
 
-        // 4. Open files around king
         score -= CountOpenFilesNearKing(state, kingPos, isWhite) * 20;
 
         return score;
@@ -106,7 +89,6 @@ public static class AdvancedEvaluator
         int kingRank = isWhite ? 7 : 0;
         int direction = isWhite ? -1 : 1;
 
-        // Check for pawns in front of and around king
         for (int x = kingPos.x - 1; x <= kingPos.x + 1; x++)
         {
             if (x < 0 || x >= 8) continue;
@@ -135,7 +117,6 @@ public static class AdvancedEvaluator
     {
         int count = 0;
 
-        // Check squares within 2 of king
         for (int x = kingPos.x - 2; x <= kingPos.x + 2; x++)
         {
             for (int y = kingPos.y - 2; y <= kingPos.y + 2; y++)
@@ -159,12 +140,10 @@ public static class AdvancedEvaluator
     {
         int openFiles = 0;
 
-        // Check files around king
         for (int x = kingPos.x - 1; x <= kingPos.x + 1; x++)
         {
             if (x < 0 || x >= 8) continue;
 
-            // File is "open" if no pawns on it
             bool hasPawn = false;
             for (int y = 0; y < 8; y++)
             {
@@ -186,20 +165,16 @@ public static class AdvancedEvaluator
 
     #region 3. Pawn Structure
 
-    /// <summary>Evaluate pawn structure (doubled, isolated, passed pawns)</summary>
     private static int EvaluatePawnStructure(BoardState state, PieceSquareTable.GamePhase phase)
     {
         int score = 0;
 
-        // Doubled pawns
         score -= CountDoubledPawns(state, true) * 20;
         score += CountDoubledPawns(state, false) * 20;
 
-        // Isolated pawns
         score -= CountIsolatedPawns(state, true) * 30;
         score += CountIsolatedPawns(state, false) * 30;
 
-        // Passed pawns
         score += CountPassedPawns(state, true) * (phase == PieceSquareTable.GamePhase.Endgame ? 200 : 50);
         score -= CountPassedPawns(state, false) * (phase == PieceSquareTable.GamePhase.Endgame ? 200 : 50);
 
@@ -210,7 +185,6 @@ public static class AdvancedEvaluator
     {
         int count = 0;
 
-        // For each file, count pawns
         for (int x = 0; x < 8; x++)
         {
             int pawnsOnFile = 0;
@@ -224,7 +198,6 @@ public static class AdvancedEvaluator
                 }
             }
 
-            // Doubled pawns: each extra pawn beyond first
             if (pawnsOnFile > 1)
                 count += pawnsOnFile - 1;
         }
@@ -245,7 +218,6 @@ public static class AdvancedEvaluator
                     piece.Value.isWhite != isWhite)
                     continue;
 
-                // Check if isolated (no pawns on adjacent files)
                 bool isolated = true;
                 if (x > 0)
                 {
@@ -296,13 +268,11 @@ public static class AdvancedEvaluator
                     piece.Value.isWhite != isWhite)
                     continue;
 
-                // Check if passed (no enemy pawns in front or on adjacent files)
                 bool isPassed = true;
                 for (int checkX = x - 1; checkX <= x + 1; checkX++)
                 {
                     if (checkX < 0 || checkX >= 8) continue;
 
-                    // Check squares in front of pawn
                     int startY = y + enemyPawnDirection;
                     int endY = isWhite ? 0 : 7;
 
@@ -347,12 +317,10 @@ public static class AdvancedEvaluator
 
     #region 4. Piece Mobility
 
-    /// <summary>Evaluate how many moves each piece can make</summary>
     private static int EvaluateMobility(BoardState state)
     {
         int score = 0;
 
-        // Count available moves for white
         for (int x = 0; x < state.boardWidth; x++)
         {
             for (int y = 0; y < state.boardHeight; y++)
@@ -363,7 +331,6 @@ public static class AdvancedEvaluator
                 int pieceScore = GetMobilityBonus(piece.Value.type);
                 List<Vector2Int> pseudo = RulesEngine.GetPseudoLegalMoves(state, new Vector2Int(x, y), piece.Value.type);
 
-                // Count legal moves
                 int legalMoveCount = 0;
                 foreach (Vector2Int to in pseudo)
                 {
@@ -375,7 +342,6 @@ public static class AdvancedEvaluator
             }
         }
 
-        // Count available moves for black
         for (int x = 0; x < state.boardWidth; x++)
         {
             for (int y = 0; y < state.boardHeight; y++)
@@ -386,7 +352,6 @@ public static class AdvancedEvaluator
                 int pieceScore = GetMobilityBonus(piece.Value.type);
                 List<Vector2Int> pseudo = RulesEngine.GetPseudoLegalMoves(state, new Vector2Int(x, y), piece.Value.type);
 
-                // Count legal moves
                 int legalMoveCount = 0;
                 foreach (Vector2Int to in pseudo)
                 {
@@ -419,7 +384,6 @@ public static class AdvancedEvaluator
 
     #region 5. Position (Piece Square Tables)
 
-    /// <summary>Apply PST bonuses for piece positions</summary>
     private static int EvaluatePosition(BoardState state, PieceSquareTable.GamePhase phase)
     {
         int score = 0;

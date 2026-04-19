@@ -1,53 +1,70 @@
 using System.Collections.Generic;
 using UnityEngine;
-
-/// <summary>
-/// Move Ordering: sắp xếp nước đi theo độ tốt để Alpha-Beta pruning hiệu quả hơn.
-/// Nước tốt trước = cắt tỉa nhiều nhánh hơn.
-/// Thứ tự ưu tiên: Capture > Check > Control Center > Normal moves
-/// </summary>
 public static class MoveOrdering
 {
-    public static void SortMoves(List<AIMove> moves, BoardState state, bool isWhiteTurn)
+    public static void SortMoves(
+        List<AIMove> moves,
+        BoardState state,
+        bool isWhiteTurn,
+        int ply,
+        KillerHeuristic killerHeuristic,
+        HistoryHeuristic historyHeuristic)
     {
         moves.Sort((move1, move2) =>
         {
-            int score1 = GetMoveScore(move1, state, isWhiteTurn);
-            int score2 = GetMoveScore(move2, state, isWhiteTurn);
-            return score2.CompareTo(score1); // Descending (cao nhất trước)
+            int score1 = GetMoveScore(move1, state, isWhiteTurn, ply, killerHeuristic, historyHeuristic);
+            int score2 = GetMoveScore(move2, state, isWhiteTurn, ply, killerHeuristic, historyHeuristic);
+            return score2.CompareTo(score1);
         });
     }
 
-    private static int GetMoveScore(AIMove move, BoardState state, bool isWhiteTurn)
+    private static int GetMoveScore(
+        AIMove move,
+        BoardState state,
+        bool isWhiteTurn,
+        int ply,
+        KillerHeuristic killerHeuristic,
+        HistoryHeuristic historyHeuristic)
     {
         int score = 0;
+        bool isCapture = false;
 
-        // 1. Capture (bắt quân)
         var targetPiece = state.GetPieceAt(move.to);
         if (targetPiece.HasValue)
         {
+            isCapture = true;
             int capturedValue = GetPieceValue(targetPiece.Value.type);
             var movingPiece = state.GetPieceAt(move.from);
             int movingValue = movingPiece.HasValue ? GetPieceValue(movingPiece.Value.type) : 0;
 
-            // Ưu tiên bắt quân có giá trị cao + bắt bằng quân giá trị thấp
             score += capturedValue * 10 - movingValue;
         }
 
-        // 2. Pawn promotion (tốt lên quân)
         var moving = state.GetPieceAt(move.from);
         if (moving.HasValue && moving.Value.type == ChessPiece.PieceType.Pawn)
         {
             if ((isWhiteTurn && move.to.y == 0) || (!isWhiteTurn && move.to.y == 7))
             {
-                score += 800; // Promotion là nước rất tốt
+                score += 800;
             }
         }
 
-        // 3. Nước kiểm soát tâm bàn (d4, d5, e4, e5)
         if (IsCenterSquare(move.to))
         {
             score += 20;
+        }
+
+        if (!isCapture)
+        {
+            if (killerHeuristic != null)
+            {
+                score += killerHeuristic.GetBonus(ply, move);
+            }
+
+            if (historyHeuristic != null)
+            {
+                score += historyHeuristic.GetBonus(move);
+            }
         }
 
         return score;

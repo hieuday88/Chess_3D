@@ -1,12 +1,7 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Input handler and UI orchestration layer.
-/// Translates user input (raycasts, clicks) into game actions via GameState.
-/// Listens to GameState events and synchronizes Board visuals.
-/// </summary>
 public class GameManager : MonoBehaviour
 {
     private enum MatchMode
@@ -35,6 +30,42 @@ public class GameManager : MonoBehaviour
     [SerializeField] private int hardThinkTimeLimitMs = 1500;
     [SerializeField] private int mediumNodeLimit = 90000;
     [SerializeField] private int hardNodeLimit = 220000;
+    [SerializeField][Range(600, 3000)] private int aiEloRating = 1200;
+
+    [Header("AI Hybrid Config")]
+    [SerializeField] private bool useOpeningBook = true;
+    [SerializeField] private bool useStockfishMiddlegame = true;
+    [SerializeField] private bool useOnlineTablebase = true;
+
+    [Header("Opening Book")]
+    [SerializeField] private int openingBookMaxPlies = 14;
+    [SerializeField] private string openingBookResourcePath = "AI/opening_book";
+
+    [Header("Online API Configuration")]
+    [SerializeField] private int onlineApiFailureCooldownMs = 10000;
+    [SerializeField] private int onlineApiRateLimitCooldownMs = 120000;
+
+    [Header("Stockfish Online Middlegame")]
+    [SerializeField] private string onlineStockfishEndpoint = "https://stockfish.online/api/s/v2.php";
+    [SerializeField] private string onlineStockfishBackupEndpoint = "https://chess-api.com/v1";
+    [SerializeField] private int stockfishMinDepth = 6;
+    [SerializeField] private int stockfishMaxDepth = 18;
+    [SerializeField] private int stockfishMinMovetimeMs = 350;
+    [SerializeField] private int stockfishMaxMovetimeMs = 3000;
+    [SerializeField] private int stockfishMinTimeoutMs = 700;
+    [SerializeField] private int stockfishMaxTimeoutMs = 4000;
+    [SerializeField] private int stockfishDepth = 12;
+    [SerializeField] private int stockfishMovetimeMs = 1000;
+    [SerializeField] private int stockfishTimeoutMs = 1500;
+
+    [Header("Elo Calibration")]
+    [SerializeField] private bool useEloCalibration;
+    [SerializeField] private float eloCalibrationSlope = 1f;
+    [SerializeField] private float eloCalibrationOffset;
+
+    [Header("Endgame Tablebase")]
+    [SerializeField] private int tablebasePieceThreshold = 7;
+    [SerializeField] private int tablebaseTimeoutMs = 500;
 
     private ChessPiece selectedPiece = null;
     private List<Vector2Int> validMoves = new List<Vector2Int>();
@@ -44,10 +75,23 @@ public class GameManager : MonoBehaviour
     private int nextAiMoveId = 0;
     private int activeAiMoveId = 0;
 
+    private const int MinAIEloRating = 600;
+    private const int MaxAIEloRating = 3000;
+    private const int TablebaseMaxSupportedPieces = 7;
+    private const int MinimalFallbackThinkTimeMs = 250;
+    private const int MinimalFallbackNodeLimit = 30000;
+
     private bool aiIsThinking = false;
     private float aiThinkingElapsed = 0f;
     private float aiThinkingStartedAt = 0f;
     private float aiLastThinkingDuration = 0f;
+    private float onlineApiBlockedUntilRealtime = 0f;
+    private bool onlineApiUnauthorized;
+    private bool preferBackupStockfishEndpoint;
+    private float primaryEndpointBlockedUntilRealtime = 0f;
+    private float backupEndpointBlockedUntilRealtime = 0f;
+    private string primaryEndpointLastError = string.Empty;
+    private string backupEndpointLastError = string.Empty;
 
     void Start()
     {
@@ -76,6 +120,8 @@ public class GameManager : MonoBehaviour
             GameState.Instance.OnPhaseChanged += OnPhaseChanged;
             GameState.Instance.OnTurnChanged += OnTurnChanged;
         }
+
+        ApplyAIEloPreset(aiEloRating);
 
         TryStartAITurn();
     }
@@ -116,12 +162,12 @@ public class GameManager : MonoBehaviour
             {
                 ChessPiece clickedPiece = hit.collider.GetComponent<ChessPiece>();
 
-                // --- CASE 1: PIECE SELECTION / CAPTURE VIA CLICK ---
+
                 if (clickedPiece != null)
                 {
                     HandlePieceClick(clickedPiece);
                 }
-                // --- CASE 2: EMPTY TILE CLICK TO MOVE ---
+
                 else if (hit.collider.gameObject == Board.Instance.gameObject && selectedPiece != null)
                 {
                     Vector2Int targetTile = Board.Instance.GetTileIndexFromHit(hit.point);
@@ -133,13 +179,13 @@ public class GameManager : MonoBehaviour
 
     private void HandlePieceClick(ChessPiece clickedPiece)
     {
-        // Try capture if already have selected piece
+
         if (selectedPiece != null &&
             clickedPiece != selectedPiece &&
             clickedPiece.isWhite != selectedPiece.isWhite &&
             validMoves.Contains(clickedPiece.pos))
         {
-            // Attempt move via GameState (enforces turn and legality)
+
             if (GameState.Instance.TryExecuteMove(selectedPiece.pos, clickedPiece.pos))
             {
                 selectedPiece = null;
@@ -149,20 +195,20 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        // Select this piece if it's the current player's turn
+
         if (GameState.Instance != null &&
             clickedPiece.isWhite == GameState.Instance.IsWhiteToMove)
         {
             selectedPiece = clickedPiece;
             validMoves = GameState.Instance.GetLegalMovesForPiece(clickedPiece.pos);
 
-            Debug.Log($"[Chọn quân] {(clickedPiece.isWhite ? "White" : "Black")} {clickedPiece.pieceType} tại [{clickedPiece.pos.x}, {clickedPiece.pos.y}]");
-            Debug.Log($"[Nước đi] {validMoves.Count} legal moves available");
+            Debug.Log($"[Input] Selected {(clickedPiece.isWhite ? "White" : "Black")} {clickedPiece.pieceType} at [{clickedPiece.pos.x}, {clickedPiece.pos.y}].");
+            Debug.Log($"[Input] Legal moves available: {validMoves.Count}.");
             Board.Instance.ShowHighlights(validMoves);
         }
         else
         {
-            // Not current player's piece
+
             if (selectedPiece != null)
             {
                 selectedPiece = null;
@@ -178,7 +224,7 @@ public class GameManager : MonoBehaviour
     {
         if (validMoves.Contains(targetTile))
         {
-            // Attempt move via GameState
+
             if (GameState.Instance.TryExecuteMove(selectedPiece.pos, targetTile))
             {
                 selectedPiece = null;
@@ -188,14 +234,14 @@ public class GameManager : MonoBehaviour
         }
         else
         {
-            // Invalid move or cancel selection
+
             selectedPiece = null;
             validMoves.Clear();
             Board.Instance.ClearHighlights();
         }
     }
 
-    // React to game state changes
+
     private void OnMoveExecuted(MoveData move)
     {
         ChessPiece movingPiece = Board.Instance.GetPieceAt(move.from);
@@ -205,7 +251,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        // En passant requires removing captured pawn from a different square before move animation.
+
         if (move.isEnPassant && move.capturedAt.HasValue)
         {
             Board.Instance.RemovePieceAt(move.capturedAt.Value);
@@ -213,7 +259,7 @@ public class GameManager : MonoBehaviour
 
         Board.Instance.ExecuteMove(movingPiece, move.to);
 
-        // Castling includes an additional rook move.
+
         if (move.isCastling && move.rookFrom.HasValue && move.rookTo.HasValue)
         {
             ChessPiece rook = Board.Instance.GetPieceAt(move.rookFrom.Value);
@@ -223,7 +269,7 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        // Promotion visual replacement.
+
         if (move.promotedTo.HasValue)
         {
             Board.Instance.PromotePieceAt(move.to, move.promotedTo.Value);
@@ -235,14 +281,14 @@ public class GameManager : MonoBehaviour
     private void OnPhaseChanged(GamePhase newPhase)
     {
         Debug.Log($"[Phase] Game phase changed to: {newPhase}");
-        // UI will display game over, check status, etc.
+
     }
 
     private void OnTurnChanged()
     {
         Debug.Log($"[Turn] Now {(GameState.Instance.IsWhiteToMove ? "White" : "Black")} to move");
 
-        // Prevent stale highlights/selection when it becomes an AI-controlled turn.
+
         if (IsAITurn())
         {
             selectedPiece = null;
@@ -300,7 +346,7 @@ public class GameManager : MonoBehaviour
 
     private void CompleteAIMoveSchedule(int moveId)
     {
-        // Ignore cleanup from stale coroutines that were superseded by a newer AI turn.
+
         if (moveId != activeAiMoveId)
         {
             return;
@@ -343,40 +389,173 @@ public class GameManager : MonoBehaviour
 
         bool hasMove = false;
         AIMove chosenMove = default;
+        string chosenMoveSource = "Unknown";
 
-        if (aiDifficulty == AIDifficulty.MediumMinimax)
+        BoardState currentState = GameState.Instance.BoardState;
+        bool currentTurnIsWhite = GameState.Instance.IsWhiteToMove;
+        int currentPly = GetCurrentPly(currentState);
+        int pieceCount = CountPiecesOnBoard(currentState);
+        int effectiveTablebaseThreshold = Mathf.Min(TablebaseMaxSupportedPieces, Mathf.Max(0, tablebasePieceThreshold));
+        bool isTablebasePhase = pieceCount <= effectiveTablebaseThreshold;
+        bool onlineApiReady = !onlineApiUnauthorized && Time.realtimeSinceStartup >= onlineApiBlockedUntilRealtime;
+        bool openingLayerActive = currentPly < Mathf.Max(1, openingBookMaxPlies);
+        string stockfishFen = FENUtility.BuildFen(currentState, currentTurnIsWhite);
+
+        if (!hasMove && openingLayerActive && useOpeningBook)
         {
-            hasMove = MinimaxAIPlayer.TryPickMove(
-                GameState.Instance.BoardState,
-                GameState.Instance.IsWhiteToMove,
-                mediumMinimaxDepth,
-                out chosenMove,
-                mediumThinkTimeLimitMs,
-                mediumNodeLimit);
+            hasMove = OpeningBookManager.TryGetBookMove(
+                currentState,
+                currentTurnIsWhite,
+                Mathf.Clamp(openingBookMaxPlies, 1, 30),
+                openingBookResourcePath,
+                out chosenMove);
+
+            if (hasMove)
+            {
+                chosenMoveSource = "Opening Book";
+                Debug.Log("[AI] Move source: Opening Book");
+            }
         }
-        else if (aiDifficulty == AIDifficulty.HardMinimax)
+
+        if (!hasMove && useOnlineTablebase && isTablebasePhase)
         {
-            hasMove = MinimaxAIPlayer.TryPickMove(
-                GameState.Instance.BoardState,
-                GameState.Instance.IsWhiteToMove,
-                hardMinimaxDepth,
-                out chosenMove,
-                hardThinkTimeLimitMs,
-                hardNodeLimit);
+            AIMove? tablebaseMove = null;
+
+            Debug.Log($"[AI] Calling Tablebase API (pieces={pieceCount}, threshold={effectiveTablebaseThreshold}, timeoutMs={Mathf.Max(50, tablebaseTimeoutMs)}).");
+
+            yield return EndgameTablebaseService.TryGetMoveCoroutine(
+                currentState,
+                currentTurnIsWhite,
+                effectiveTablebaseThreshold,
+                Mathf.Max(50, tablebaseTimeoutMs),
+                move =>
+                {
+                    tablebaseMove = move;
+                });
+
+            if (tablebaseMove.HasValue)
+            {
+                hasMove = true;
+                chosenMove = tablebaseMove.Value;
+                chosenMoveSource = "Tablebase";
+                Debug.Log("[AI] Move source: Tablebase");
+            }
         }
-        else
+
+        if (!hasMove && useStockfishMiddlegame && onlineApiReady)
         {
-            hasMove = RandomAIPlayer.TryPickMove(GameState.Instance.BoardState, GameState.Instance.IsWhiteToMove, out chosenMove);
+            string[] endpoints = GetStockfishEndpointsByPriority();
+            if (endpoints.Length > 0)
+            {
+                Debug.Log($"[AI] Calling Stockfish (depth={Mathf.Max(1, stockfishDepth)}, movetimeMs={Mathf.Max(1, stockfishMovetimeMs)}, timeoutMs={Mathf.Max(50, stockfishTimeoutMs)}).");
+                Debug.Log($"[AI] Stockfish FEN: {stockfishFen}");
+
+                bool stockfishSuccess = false;
+                AIMove stockfishMove = default;
+                string stockfishError = string.Empty;
+
+                for (int endpointIndex = 0; endpointIndex < endpoints.Length; endpointIndex++)
+                {
+                    string endpoint = endpoints[endpointIndex];
+                    bool attemptSuccess = false;
+                    AIMove attemptMove = default;
+                    string attemptError = string.Empty;
+
+                    yield return OnlineStockfishService.TryGetBestMoveCoroutine(
+                        currentState,
+                        currentTurnIsWhite,
+                        Mathf.Max(1, stockfishDepth),
+                        Mathf.Max(1, stockfishMovetimeMs),
+                        Mathf.Max(50, stockfishTimeoutMs),
+                        (success, move, error) =>
+                        {
+                            attemptSuccess = success;
+                            attemptMove = move;
+                            attemptError = error;
+                        },
+                        endpoint);
+
+                    if (attemptSuccess)
+                    {
+                        stockfishSuccess = true;
+                        stockfishMove = attemptMove;
+                        stockfishError = string.Empty;
+                        MarkStockfishEndpointSuccess(endpoint);
+                        SetStockfishEndpointPreference(endpoint == onlineStockfishBackupEndpoint);
+                        break;
+                    }
+
+                    stockfishError = attemptError;
+                    int retryAfterMs = MarkStockfishEndpointFailure(endpoint, attemptError);
+                    Debug.LogWarning($"[AI] Stockfish endpoint failed ({endpoint}). Reason: {attemptError} | retryAfterMs={retryAfterMs}");
+                }
+
+                if (stockfishSuccess)
+                {
+                    hasMove = true;
+                    chosenMove = stockfishMove;
+                    chosenMoveSource = "Stockfish";
+                    Debug.Log("[AI] Move source: Stockfish");
+                }
+                else
+                {
+                    Debug.LogWarning($"[AI] Stockfish online failed on all endpoints. Fallback to Minimax. Reason: {stockfishError} | FEN: {stockfishFen}");
+                    BlockOnlineApiTemporarily(stockfishError);
+                }
+            }
+            else
+            {
+                Debug.LogWarning($"[AI] Stockfish online skipped because no alive endpoint is available. {BuildEndpointHealthSummary()}");
+            }
+        }
+
+        if (!hasMove)
+        {
+            int fallbackDepth = aiDifficulty == AIDifficulty.HardMinimax ? hardMinimaxDepth : mediumMinimaxDepth;
+            int fallbackThinkTimeLimitMs = Mathf.Min(
+                Mathf.Max(50, aiDifficulty == AIDifficulty.HardMinimax ? hardThinkTimeLimitMs : mediumThinkTimeLimitMs),
+                MinimalFallbackThinkTimeMs);
+            int fallbackNodeLimit = Mathf.Min(
+                Mathf.Max(1000, aiDifficulty == AIDifficulty.HardMinimax ? hardNodeLimit : mediumNodeLimit),
+                MinimalFallbackNodeLimit);
+
+            hasMove = MinimaxAIPlayer.TryPickMoveIterative(
+                currentState,
+                currentTurnIsWhite,
+                Mathf.Max(1, fallbackDepth),
+                out chosenMove,
+                fallbackThinkTimeLimitMs,
+                fallbackNodeLimit);
+
+            if (hasMove)
+            {
+                chosenMoveSource = "Minimal Minimax Fallback";
+                Debug.Log($"[AI] Move source: Minimal Minimax Fallback (budget={fallbackThinkTimeLimitMs}ms/{fallbackNodeLimit} nodes)");
+            }
+        }
+
+        if (!hasMove)
+        {
+            hasMove = RandomAIPlayer.TryPickMove(currentState, currentTurnIsWhite, out chosenMove);
+            if (hasMove)
+            {
+                chosenMoveSource = "Emergency Fallback";
+                Debug.Log("[AI] Move source: Emergency Fallback");
+            }
         }
 
         if (hasMove)
         {
-            // Release queue before executing move so synchronous OnTurnChanged can schedule next AI turn.
+
             aiMoveQueued = false;
             bool moved = GameState.Instance.TryExecuteMove(chosenMove.from, chosenMove.to);
             if (!moved)
             {
                 Debug.LogWarning("[AI] Failed to execute chosen move.");
+            }
+            else
+            {
+                Debug.Log($"[AI] Executed {FormatMove(chosenMove)} via {chosenMoveSource}.");
             }
         }
         else
@@ -386,8 +565,8 @@ public class GameManager : MonoBehaviour
 
         aiLastThinkingDuration = Time.unscaledTime - aiThinkingStartedAt;
         aiIsThinking = false;
-        // Note: aiThinkingElapsed and aiThinkingStartedAt will be cleared by ClearAIThinkingState() in next Update or TryStartAITurn
-        // Don't reset here so Update() can see the final elapsed time
+
+
 
         CompleteAIMoveSchedule(moveId);
     }
@@ -400,6 +579,26 @@ public class GameManager : MonoBehaviour
     public string GetAIDifficultyName()
     {
         return aiDifficulty.ToString();
+    }
+
+    public int GetAIEloRating()
+    {
+        return aiEloRating;
+    }
+
+    public int GetMinAIEloRating()
+    {
+        return MinAIEloRating;
+    }
+
+    public int GetMaxAIEloRating()
+    {
+        return MaxAIEloRating;
+    }
+
+    public void SetAIEloRating(int elo)
+    {
+        ApplyAIEloPreset(elo);
     }
 
     public string GetMatchModeName()
@@ -484,17 +683,353 @@ public class GameManager : MonoBehaviour
 
     public void SetAIDifficultyEasy()
     {
-        aiDifficulty = AIDifficulty.EasyRandom;
+        ApplyAIEloPreset(800);
     }
 
     public void SetAIDifficultyMedium()
     {
-        aiDifficulty = AIDifficulty.MediumMinimax;
+        ApplyAIEloPreset(1200);
+    }
+
+    private static int CountPiecesOnBoard(BoardState state)
+    {
+        if (state == null)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        for (int x = 0; x < state.boardWidth; x++)
+        {
+            for (int y = 0; y < state.boardHeight; y++)
+            {
+                BoardState.PieceSnapshot? piece = state.GetPieceAt(new Vector2Int(x, y));
+                if (piece.HasValue)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private static int GetCurrentPly(BoardState state)
+    {
+        if (state == null)
+        {
+            return 0;
+        }
+
+        int plyFromMoves = Mathf.Max(0, (state.fullmoveNumber - 1) * 2);
+        return plyFromMoves + (state.isWhiteTurn ? 0 : 1);
+    }
+
+    private static string FormatMove(AIMove move)
+    {
+        return $"{ToSquare(move.from)}->{ToSquare(move.to)}";
+    }
+
+    private static string ToSquare(Vector2Int pos)
+    {
+        char file = (char)('a' + Mathf.Clamp(pos.x, 0, 7));
+        int rank = 8 - Mathf.Clamp(pos.y, 0, 7);
+        return $"{file}{rank}";
+    }
+
+    private void BlockOnlineApiTemporarily(string error)
+    {
+        if (string.IsNullOrEmpty(error))
+        {
+            return;
+        }
+
+        string normalized = error.ToLowerInvariant();
+        if (normalized.Contains("401") || normalized.Contains("unauthorized"))
+        {
+            onlineApiUnauthorized = true;
+            useStockfishMiddlegame = false;
+            Debug.LogWarning("[AI] Online APIs disabled for this run due to HTTP 401 Unauthorized. Falling back to local AI.");
+            return;
+        }
+
+        bool looksLikeRateLimit = normalized.Contains("429") ||
+                                  normalized.Contains("too many requests") ||
+                                  normalized.Contains("rate limit") ||
+                                  normalized.Contains("high_usage") ||
+                                  normalized.Contains("access denied") ||
+                                  normalized.Contains("cloudflare");
+
+        if (looksLikeRateLimit)
+        {
+            int rateLimitCooldownMs = Mathf.Max(5000, onlineApiRateLimitCooldownMs);
+            onlineApiBlockedUntilRealtime = Time.realtimeSinceStartup + (rateLimitCooldownMs / 1000f);
+            Debug.LogWarning($"[AI] Online Stockfish rate-limited (HTTP 429/WAF). Backing off for {rateLimitCooldownMs}ms before retry.");
+            return;
+        }
+
+        if (!normalized.Contains("timeout") && !normalized.Contains("network"))
+        {
+            return;
+        }
+
+        int cooldownMs = Mathf.Max(500, onlineApiFailureCooldownMs);
+        onlineApiBlockedUntilRealtime = Time.realtimeSinceStartup + (cooldownMs / 1000f);
+    }
+
+    private string[] GetStockfishEndpointsByPriority()
+    {
+        string primary = preferBackupStockfishEndpoint ? onlineStockfishBackupEndpoint : onlineStockfishEndpoint;
+        string secondary = preferBackupStockfishEndpoint ? onlineStockfishEndpoint : onlineStockfishBackupEndpoint;
+
+        List<string> aliveEndpoints = new List<string>(2);
+
+        if (!string.IsNullOrWhiteSpace(primary))
+        {
+            if (IsStockfishEndpointAlive(primary))
+            {
+                aliveEndpoints.Add(primary);
+            }
+            else
+            {
+                LogStockfishEndpointSkipped(primary);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(secondary) && !string.Equals(primary, secondary, System.StringComparison.OrdinalIgnoreCase))
+        {
+            if (IsStockfishEndpointAlive(secondary))
+            {
+                aliveEndpoints.Add(secondary);
+            }
+            else
+            {
+                LogStockfishEndpointSkipped(secondary);
+            }
+        }
+
+        return aliveEndpoints.ToArray();
+    }
+
+    private void SetStockfishEndpointPreference(bool useBackupAsPrimary)
+    {
+        preferBackupStockfishEndpoint = useBackupAsPrimary;
+    }
+
+    private bool IsStockfishEndpointAlive(string endpoint)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint))
+        {
+            return false;
+        }
+
+        return Time.realtimeSinceStartup >= GetEndpointBlockedUntil(endpoint);
+    }
+
+    private int MarkStockfishEndpointFailure(string endpoint, string error)
+    {
+        int cooldownMs = GetEndpointCooldownMs(error);
+        float blockedUntil = Time.realtimeSinceStartup + (cooldownMs / 1000f);
+        SetEndpointBlockedUntil(endpoint, blockedUntil);
+        SetEndpointLastError(endpoint, error);
+        return cooldownMs;
+    }
+
+    private void MarkStockfishEndpointSuccess(string endpoint)
+    {
+        SetEndpointBlockedUntil(endpoint, 0f);
+        SetEndpointLastError(endpoint, string.Empty);
+    }
+
+    private int GetEndpointCooldownMs(string error)
+    {
+        string normalized = (error ?? string.Empty).ToLowerInvariant();
+        if (normalized.Contains("429") ||
+            normalized.Contains("too many requests") ||
+            normalized.Contains("rate limit") ||
+            normalized.Contains("high_usage") ||
+            normalized.Contains("access denied") ||
+            normalized.Contains("cloudflare"))
+        {
+            return Mathf.Max(5000, onlineApiRateLimitCooldownMs);
+        }
+
+        if (normalized.Contains("404") ||
+            normalized.Contains("cannot get") ||
+            normalized.Contains("missing parameter") ||
+            normalized.Contains("missing params") ||
+            normalized.Contains("required parameter"))
+        {
+            return Mathf.Max(30000, onlineApiRateLimitCooldownMs);
+        }
+
+        if (normalized.Contains("timeout") || normalized.Contains("network"))
+        {
+            return Mathf.Max(500, onlineApiFailureCooldownMs);
+        }
+
+        return Mathf.Max(2000, onlineApiFailureCooldownMs);
+    }
+
+    private void LogStockfishEndpointSkipped(string endpoint)
+    {
+        float remaining = Mathf.Max(0f, GetEndpointBlockedUntil(endpoint) - Time.realtimeSinceStartup);
+        int remainingMs = Mathf.CeilToInt(remaining * 1000f);
+        string lastError = GetEndpointLastError(endpoint);
+        Debug.LogWarning($"[AI] Stockfish endpoint skipped ({endpoint}) because it is marked unhealthy. retryAfterMs={remainingMs} lastError={lastError}");
+    }
+
+    private string BuildEndpointHealthSummary()
+    {
+        return $"primary={BuildEndpointHealthItem(onlineStockfishEndpoint)} | backup={BuildEndpointHealthItem(onlineStockfishBackupEndpoint)}";
+    }
+
+    private string BuildEndpointHealthItem(string endpoint)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint))
+        {
+            return "<empty>";
+        }
+
+        float remaining = Mathf.Max(0f, GetEndpointBlockedUntil(endpoint) - Time.realtimeSinceStartup);
+        int remainingMs = Mathf.CeilToInt(remaining * 1000f);
+        string state = remainingMs <= 0 ? "alive" : "blocked";
+        return $"{endpoint} [{state}, retryAfterMs={remainingMs}, lastError={GetEndpointLastError(endpoint)}]";
+    }
+
+    private float GetEndpointBlockedUntil(string endpoint)
+    {
+        return IsBackupEndpoint(endpoint) ? backupEndpointBlockedUntilRealtime : primaryEndpointBlockedUntilRealtime;
+    }
+
+    private void SetEndpointBlockedUntil(string endpoint, float blockedUntil)
+    {
+        if (IsBackupEndpoint(endpoint))
+        {
+            backupEndpointBlockedUntilRealtime = blockedUntil;
+        }
+        else
+        {
+            primaryEndpointBlockedUntilRealtime = blockedUntil;
+        }
+    }
+
+    private string GetEndpointLastError(string endpoint)
+    {
+        return IsBackupEndpoint(endpoint) ? backupEndpointLastError : primaryEndpointLastError;
+    }
+
+    private void SetEndpointLastError(string endpoint, string error)
+    {
+        if (IsBackupEndpoint(endpoint))
+        {
+            backupEndpointLastError = error ?? string.Empty;
+        }
+        else
+        {
+            primaryEndpointLastError = error ?? string.Empty;
+        }
+    }
+
+    private bool IsBackupEndpoint(string endpoint)
+    {
+        return !string.IsNullOrWhiteSpace(endpoint) &&
+               !string.IsNullOrWhiteSpace(onlineStockfishBackupEndpoint) &&
+               string.Equals(endpoint, onlineStockfishBackupEndpoint, System.StringComparison.OrdinalIgnoreCase);
     }
 
     public void SetAIDifficultyHard()
     {
+        ApplyAIEloPreset(1600);
+    }
+
+    public void SetEloCalibration(float slope, float offset, bool enableCalibration = true)
+    {
+        eloCalibrationSlope = Mathf.Clamp(slope, 0.05f, 20f);
+        eloCalibrationOffset = Mathf.Clamp(offset, -5000f, 5000f);
+        useEloCalibration = enableCalibration;
+        ApplyAIEloPreset(aiEloRating);
+    }
+
+    private void ApplyAIEloPreset(int requestedElo)
+    {
+        aiEloRating = Mathf.Clamp(requestedElo, MinAIEloRating, MaxAIEloRating);
+        ApplyStockfishPreset(aiEloRating);
+
+        if (aiEloRating < 900)
+        {
+            aiDifficulty = AIDifficulty.EasyRandom;
+            mediumMinimaxDepth = 1;
+            mediumThinkTimeLimitMs = 200;
+            mediumNodeLimit = 25000;
+            hardMinimaxDepth = 2;
+            hardThinkTimeLimitMs = 500;
+            hardNodeLimit = 70000;
+            return;
+        }
+
+        if (aiEloRating < 1300)
+        {
+            aiDifficulty = AIDifficulty.MediumMinimax;
+            mediumMinimaxDepth = 2;
+            mediumThinkTimeLimitMs = 650;
+            mediumNodeLimit = 70000;
+            hardMinimaxDepth = 3;
+            hardThinkTimeLimitMs = 1100;
+            hardNodeLimit = 150000;
+            return;
+        }
+
+        if (aiEloRating < 1600)
+        {
+            aiDifficulty = AIDifficulty.HardMinimax;
+            hardMinimaxDepth = 3;
+            hardThinkTimeLimitMs = 1400;
+            hardNodeLimit = 220000;
+            mediumMinimaxDepth = 2;
+            mediumThinkTimeLimitMs = 800;
+            mediumNodeLimit = 90000;
+            return;
+        }
+
         aiDifficulty = AIDifficulty.HardMinimax;
+        hardMinimaxDepth = 4;
+        hardThinkTimeLimitMs = 2200;
+        hardNodeLimit = 320000;
+        mediumMinimaxDepth = 3;
+        mediumThinkTimeLimitMs = 1200;
+        mediumNodeLimit = 160000;
+    }
+
+    private void ApplyStockfishPreset(int elo)
+    {
+        int effectiveElo = GetEffectiveEloForStockfish(elo);
+        float t = Mathf.InverseLerp(MinAIEloRating, MaxAIEloRating, effectiveElo);
+
+        int minDepth = Mathf.Max(1, stockfishMinDepth);
+        int maxDepth = Mathf.Max(minDepth, stockfishMaxDepth);
+        stockfishDepth = Mathf.RoundToInt(Mathf.Lerp(minDepth, maxDepth, t));
+
+        int minMovetime = Mathf.Max(50, stockfishMinMovetimeMs);
+        int maxMovetime = Mathf.Max(minMovetime, stockfishMaxMovetimeMs);
+        stockfishMovetimeMs = Mathf.RoundToInt(Mathf.Lerp(minMovetime, maxMovetime, t));
+
+        int minTimeout = Mathf.Max(50, stockfishMinTimeoutMs);
+        int maxTimeout = Mathf.Max(minTimeout, stockfishMaxTimeoutMs);
+        int scaledTimeout = Mathf.RoundToInt(Mathf.Lerp(minTimeout, maxTimeout, t));
+        stockfishTimeoutMs = Mathf.Max(stockfishMovetimeMs + 200, scaledTimeout);
+    }
+
+    private int GetEffectiveEloForStockfish(int requestedElo)
+    {
+        float baseElo = Mathf.Clamp(requestedElo, MinAIEloRating, MaxAIEloRating);
+        if (!useEloCalibration)
+        {
+            return Mathf.RoundToInt(baseElo);
+        }
+
+        float calibrated = (baseElo * eloCalibrationSlope) + eloCalibrationOffset;
+        return Mathf.Clamp(Mathf.RoundToInt(calibrated), MinAIEloRating, MaxAIEloRating);
     }
 
     public void ResetMatch()

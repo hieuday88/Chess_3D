@@ -1,16 +1,8 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-
-/// <summary>
-/// Pure data representation of board state that can be cloned, simulated, and compared.
-/// Separates game state from visual representation (GameObject hierarchy).
-/// Enables: move simulation for legal-move checking, undo/redo, AI evaluation.
-/// </summary>
 [System.Serializable]
 public class BoardState
 {
-    /// <summary>Snapshot of pieces: [x, y] = piece info or null if empty</summary>
     [System.Serializable]
     public struct PieceSnapshot
     {
@@ -29,25 +21,18 @@ public class BoardState
     public int boardWidth = 8;
     public int boardHeight = 8;
 
-    /// <summary>Board state: [x,y] = piece snapshot or null if empty</summary>
     public PieceSnapshot[,] pieces;
 
-    /// <summary>Whose turn is it?</summary>
     public bool isWhiteTurn;
 
-    /// <summary>Move history for this state</summary>
     public List<MoveData> moveHistory;
 
-    /// <summary>Castling eligibility: [0]=white kingside, [1]=white queenside, [2]=black kingside, [3]=black queenside</summary>
     public bool[] castlingRights;
 
-    /// <summary>If last move was a 2-square pawn advance, store the en passant target square; else (-1,-1)</summary>
     public Vector2Int enPassantTarget;
 
-    /// <summary>Halfmove clock since last capture or pawn advance (for 50-move rule)</summary>
     public int halfmoveClock;
 
-    /// <summary>Fullmove number (increments after black's move)</summary>
     public int fullmoveNumber;
 
     public BoardState()
@@ -62,7 +47,6 @@ public class BoardState
         halfmoveClock = 0;
         fullmoveNumber = 1;
 
-        // Initialize with empty board
         for (int x = 0; x < boardWidth; x++)
             for (int y = 0; y < boardHeight; y++)
                 pieces[x, y] = EmptyPiece();
@@ -73,9 +57,6 @@ public class BoardState
         return new PieceSnapshot { isOccupied = false, type = default, isWhite = default };
     }
 
-    /// <summary>
-    /// Deep clone of this board state for simulation (e.g., testing if a move leaves king in check)
-    /// </summary>
     public BoardState Clone()
     {
         BoardState clone = new BoardState()
@@ -98,9 +79,6 @@ public class BoardState
         return clone;
     }
 
-    /// <summary>
-    /// Get piece at board position, or null if empty
-    /// </summary>
     public PieceSnapshot? GetPieceAt(Vector2Int pos)
     {
         if (pos.x < 0 || pos.x >= boardWidth || pos.y < 0 || pos.y >= boardHeight)
@@ -110,9 +88,6 @@ public class BoardState
         return piece.isOccupied ? piece : null;
     }
 
-    /// <summary>
-    /// Set piece at position (used during move simulation)
-    /// </summary>
     public void SetPieceAt(Vector2Int pos, PieceSnapshot? piece)
     {
         if (pos.x < 0 || pos.x >= boardWidth || pos.y < 0 || pos.y >= boardHeight)
@@ -131,9 +106,6 @@ public class BoardState
         return pieces[pos.x, pos.y].isOccupied;
     }
 
-    /// <summary>
-    /// Find king position for a given color
-    /// </summary>
     public Vector2Int? FindKing(bool isWhiteKing)
     {
         for (int x = 0; x < boardWidth; x++)
@@ -148,9 +120,6 @@ public class BoardState
         return null;
     }
 
-    /// <summary>
-    /// Create a printable board string for debugging
-    /// </summary>
     public override string ToString()
     {
         string result = "BoardState:\n";

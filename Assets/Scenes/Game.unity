@@ -231,6 +231,41 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 33bf4e4f5cf565a4e9d9b9f2cf45e678, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  matchMode: 1
+  aiPlaysWhite: 0
+  aiMoveDelay: 0.35
+  aiVsAiTurnInterval: 1
+  aiDifficulty: 2
+  mediumMinimaxDepth: 3
+  hardMinimaxDepth: 4
+  mediumThinkTimeLimitMs: 1200
+  hardThinkTimeLimitMs: 2200
+  mediumNodeLimit: 160000
+  hardNodeLimit: 320000
+  aiEloRating: 3000
+  useOpeningBook: 1
+  useStockfishMiddlegame: 1
+  useOnlineTablebase: 1
+  openingBookMaxPlies: 14
+  openingBookResourcePath: AI/opening_book
+  onlineApiFailureCooldownMs: 10000
+  onlineApiRateLimitCooldownMs: 120000
+  onlineStockfishEndpoint: https://chess-api.com/v1
+  onlineStockfishBackupEndpoint: https://stockfish.online/api/s/v2.php
+  stockfishMinDepth: 6
+  stockfishMaxDepth: 18
+  stockfishMinMovetimeMs: 350
+  stockfishMaxMovetimeMs: 3000
+  stockfishMinTimeoutMs: 700
+  stockfishMaxTimeoutMs: 4000
+  stockfishDepth: 15
+  stockfishMovetimeMs: 2301
+  stockfishTimeoutMs: 3130
+  useEloCalibration: 0
+  eloCalibrationSlope: 1
+  eloCalibrationOffset: 0
+  tablebasePieceThreshold: 6
+  tablebaseTimeoutMs: 500
 --- !u!1 &705507993
 GameObject:
   m_ObjectHideFlags: 0
@@ -417,6 +452,88 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 64.3, y: 180, z: 0}
+--- !u!1 &2068850419
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2068850420}
+  - component: {fileID: 2068850421}
+  m_Layer: 0
+  m_Name: AIGauntlet
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &2068850420
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2068850419}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.33628285, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2068850421
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2068850419}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4eea07c948e6f3844ac9572e4a874ec2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  totalGames: 1
+  maxPliesPerGame: 120
+  baselineOldElo: 1000
+  autoRunOnStart: 0
+  writeReportToFile: 0
+  reportFilePrefix: AIGauntlet
+  progressLogInterval: 5
+  stockfishParseFailureSampleLogLimit: 5
+  calibrationMinElo: 800
+  calibrationMaxElo: 3000
+  calibrationSampleCount: 6
+  calibrationGamesPerSample: 16
+  calibrationAutoApplyToGameManager: 1
+  calibrationWriteReportToFile: 1
+  calibrationStockfishMinDepth: 6
+  calibrationStockfishMaxDepth: 18
+  calibrationStockfishMinMovetimeMs: 350
+  calibrationStockfishMaxMovetimeMs: 3000
+  calibrationStockfishMinTimeoutMs: 700
+  calibrationStockfishMaxTimeoutMs: 4000
+  hybridUseOpeningBook: 1
+  hybridBookMaxPlies: 14
+  hybridBookResourcePath: AI/opening_book
+  hybridUseTablebase: 1
+  hybridTablebasePieceThreshold: 7
+  hybridTablebaseTimeoutMs: 500
+  hybridTablebaseEndpoint: https://tablebase.lichess.ovh/standard
+  hybridUseStockfish: 1
+  hybridStockfishEndpoint: https://chess-api.com/v1
+  hybridStockfishBackupEndpoint: https://stockfish.online/api/s/v2.php
+  hybridStockfishDepth: 10
+  hybridStockfishMovetimeMs: 500
+  hybridStockfishTimeoutMs: 1500
+  hybridEndpointFailureCooldownMs: 10000
+  hybridEndpointRateLimitCooldownMs: 120000
+  oldDepth: 2
+  oldThinkTimeMs: 600
+  oldNodeBudget: 90000
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -425,3 +542,4 @@ SceneRoots:
   - {fileID: 705507995}
   - {fileID: 82640272}
   - {fileID: 517970831}
+  - {fileID: 2068850420}

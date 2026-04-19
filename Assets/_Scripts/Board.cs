@@ -1,5 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using DG.Tweening;
 
@@ -14,7 +13,7 @@ public class Board : Singleton<Board>
     public int height = 8;
     public GameObject[,] chess = new GameObject[8, 8];
 
-    [Header("Bù trừ vị trí (Offsets)")]
+    [Header("BÃ¹ trá»« vá»‹ trÃ­ (Offsets)")]
     public float yOffset = 0.22f;
     private GameObject highlightPrefab = null;
     private List<GameObject> activeHighlights = new List<GameObject>();
@@ -23,23 +22,23 @@ public class Board : Singleton<Board>
         highlightPrefab = Resources.Load<GameObject>("_Prefabs/Tile_Highlight");
     }
 
-    // Hàm tính toán tọa độ chuẩn để quân cờ nằm chính giữa ô và khớp với bàn cờ hình ảnh
+
     private Vector3 GetTileCenter(int logicX, int logicY)
     {
-        // 1. Tính toán khoảng bù trừ để kéo toàn bộ đội hình 8x8 về tâm
-        // Vì bàn cờ 8x8, nên nửa bàn cờ là 4 ô. Ta lùi về 4 ô để lấy tâm.
+
+
         float offsetX = (width / 2f) * chessSize;
         float offsetZ = (height / 2f) * chessSize;
 
-        // 2. Tính tọa độ X, Z tương đối
-        // (Vị trí ô) + (Một nửa ô để vào chính giữa) - (Bù trừ để về tâm)
+
+
         float localX = (logicX * chessSize) + (chessSize / 2f) - offsetX;
         float localZ = (logicY * chessSize) + (chessSize / 2f) - offsetZ;
 
-        // 3. Cộng thêm tọa độ hiện tại của GameObject "Board"
-        // Việc này giúp đội hình sinh ra dựa trên vị trí thực tế của bàn cờ trong Unity
+
+
         float worldX = transform.position.x + localX;
-        float worldY = transform.position.y + yOffset; // Cộng thêm độ cao yOffset
+        float worldY = transform.position.y + yOffset;
         float worldZ = transform.position.z + localZ;
 
         return new Vector3(worldX, worldY, worldZ);
@@ -47,15 +46,15 @@ public class Board : Singleton<Board>
 
     public Vector2Int GetTileIndexFromHit(Vector3 hitPoint)
     {
-        // 1. Tìm tọa độ X, Z của mép dưới cùng bên trái bàn cờ (ô 0,0)
+
         float startX = transform.position.x - ((width / 2f) * chessSize);
         float startZ = transform.position.z - ((height / 2f) * chessSize);
 
-        // 2. Tính khoảng cách từ điểm click chuột đến cái mép đó
+
         float distanceFromStartX = hitPoint.x - startX;
         float distanceFromStartZ = hitPoint.z - startZ;
 
-        // 3. Chia cho kích thước 1 ô và ép kiểu về số nguyên
+
         int x = Mathf.FloorToInt(distanceFromStartX / chessSize);
         int y = Mathf.FloorToInt(distanceFromStartZ / chessSize);
 
@@ -71,7 +70,7 @@ public class Board : Singleton<Board>
 
         if (prefab == null)
         {
-            Debug.LogError($"[LỖI] Không tìm thấy file tên là '{colorPrefix}_{type}' trong thư mục Resources/_Prefabs!");
+            Debug.LogError($"[Board] Could not find prefab '{colorPrefix}_{type}' in Resources/_Prefabs.");
             return;
         }
 
@@ -86,7 +85,7 @@ public class Board : Singleton<Board>
 
     public void Init()
     {
-        // Clear highlights and destroy any existing pieces in scene to avoid duplicates after reset.
+
         ClearHighlights();
         ChessPiece[] existingPieces = FindObjectsByType<ChessPiece>(FindObjectsSortMode.None);
         foreach (ChessPiece piece in existingPieces)
@@ -94,7 +93,7 @@ public class Board : Singleton<Board>
             Destroy(piece.gameObject);
         }
 
-        // Initialize chess pieces on the board
+
         for (int x = 0; x < width; x++)
         {
             for (int y = 0; y < height; y++)
@@ -103,14 +102,14 @@ public class Board : Singleton<Board>
             }
         }
 
-        // Place pawns
+
         for (int x = 0; x < width; x++)
         {
             PlacePiece(ChessPiece.PieceType.Pawn, false, new Vector2Int(x, 1));
             PlacePiece(ChessPiece.PieceType.Pawn, true, new Vector2Int(x, 6));
         }
 
-        // Place other pieces
+
         PlacePiece(ChessPiece.PieceType.Rook, false, new Vector2Int(0, 0));
         PlacePiece(ChessPiece.PieceType.Knight, false, new Vector2Int(1, 0), 90f);
         PlacePiece(ChessPiece.PieceType.Bishop, false, new Vector2Int(2, 0));
@@ -130,44 +129,70 @@ public class Board : Singleton<Board>
         PlacePiece(ChessPiece.PieceType.Rook, true, new Vector2Int(7, 7));
     }
 
-    // Hàm này phải để public để GameManager có thể gọi được
+
     public void ExecuteMove(ChessPiece piece, Vector2Int targetPos)
     {
-        // Note: Game logic now handled by GameState.TryExecuteMove()
-        // This method is now just for synchronizing visuals with board state
 
-        // Nếu ô đích có quân thì xử lý ăn quân trước khi ghi đè mảng
+
+
+
         GameObject targetPieceObj = chess[targetPos.x, targetPos.y];
         if (targetPieceObj != null && targetPieceObj != piece.gameObject)
         {
             ChessPiece targetPiece = targetPieceObj.GetComponent<ChessPiece>();
 
-            // Safety guard: không cho tự ăn quân cùng màu
+
             if (targetPiece != null && targetPiece.isWhite == piece.isWhite)
             {
-                Debug.LogWarning("[Cảnh báo] Nước đi không hợp lệ: không thể ăn quân cùng màu.");
+                Debug.LogWarning("[Board] Illegal move: cannot capture a piece of the same color.");
                 return;
             }
 
             if (targetPiece != null)
             {
-                Debug.Log($"[Ăn quân] {(piece.isWhite ? "White" : "Black")} {piece.pieceType} ăn {(targetPiece.isWhite ? "White" : "Black")} {targetPiece.pieceType} tại ô [{targetPos.x}, {targetPos.y}]");
+                Debug.Log($"[Board] Capture: {(piece.isWhite ? "White" : "Black")} {piece.pieceType} captured {(targetPiece.isWhite ? "White" : "Black")} {targetPiece.pieceType} at [{targetPos.x}, {targetPos.y}].");
             }
 
             Destroy(targetPieceObj);
         }
 
-        // 1. Dọn dẹp ô cũ: Gắn ô cũ trong mảng thành null
-        chess[piece.pos.x, piece.pos.y] = null;
+        Vector2Int fromPos = piece.pos;
+        bool isCastling = piece.pieceType == ChessPiece.PieceType.King && Mathf.Abs(targetPos.x - fromPos.x) == 2;
 
-        // 2. Cập nhật dữ liệu mới: Gắn quân cờ vào ô mới trong mảng 
+
+        chess[fromPos.x, fromPos.y] = null;
+
+
         piece.pos = targetPos;
         chess[targetPos.x, targetPos.y] = piece.gameObject;
 
-        // 3. Dịch chuyển mô hình 3D với animation
+
         AnimateMovePiece(piece, targetPos);
 
-        Debug.Log($"[Thực thi] Quân {piece.pieceType} đã dịch chuyển tới ô [{targetPos.x}, {targetPos.y}]");
+        if (isCastling)
+        {
+            MoveCastlingRookVisual(piece.isWhite, fromPos, targetPos);
+        }
+
+        Debug.Log($"[Board] Moved {piece.pieceType} to [{targetPos.x}, {targetPos.y}].");
+    }
+
+    private void MoveCastlingRookVisual(bool isWhite, Vector2Int kingFrom, Vector2Int kingTo)
+    {
+        bool kingSide = kingTo.x > kingFrom.x;
+        int rookFromX = kingSide ? width - 1 : 0;
+        int rookToX = kingSide ? kingTo.x - 1 : kingTo.x + 1;
+
+        Vector2Int rookFrom = new Vector2Int(rookFromX, kingFrom.y);
+        Vector2Int rookTo = new Vector2Int(rookToX, kingFrom.y);
+
+        ChessPiece rook = GetPieceAt(rookFrom);
+        if (rook == null || rook.pieceType != ChessPiece.PieceType.Rook || rook.isWhite != isWhite)
+        {
+            return;
+        }
+
+        MovePieceWithoutCapture(rook, rookTo);
     }
 
     public ChessPiece GetPieceAt(Vector2Int pos)
@@ -201,19 +226,18 @@ public class Board : Singleton<Board>
         piece.pos = targetPos;
         chess[targetPos.x, targetPos.y] = piece.gameObject;
 
-        // Animate the piece movement
+
         AnimateMovePiece(piece, targetPos);
     }
 
-    /// <summary>Animate piece movement from current position to target tile using DOTween</summary>
     private void AnimateMovePiece(ChessPiece piece, Vector2Int targetPos)
     {
         Vector3 targetWorldPos = GetTileCenter(targetPos.x, targetPos.y);
 
-        // Kill any existing tween on this piece to ensure smooth animation
+
         piece.transform.DOKill();
 
-        // Animate position with configured duration and easing
+
         piece.transform.DOMove(targetWorldPos, animationDuration)
             .SetEase(animationEase);
     }
@@ -233,26 +257,26 @@ public class Board : Singleton<Board>
 
     public void ShowHighlights(List<Vector2Int> moves)
     {
-        // Xóa hết highlight cũ trước khi vẽ highlight mới
+
         ClearHighlights();
 
         foreach (Vector2Int move in moves)
         {
-            // Tận dụng lại hàm GetTileCenter để lấy tọa độ 3D chuẩn xác
+
             Vector3 spawnPos = GetTileCenter(move.x, move.y);
-            // Tạo ra và add vào danh sách quản lý
+
             GameObject highlight = Instantiate(highlightPrefab, spawnPos, Quaternion.identity);
             activeHighlights.Add(highlight);
         }
     }
 
-    // Hàm 2: Xóa toàn bộ highlight
+
     public void ClearHighlights()
     {
         foreach (GameObject highlight in activeHighlights)
         {
             Destroy(highlight);
         }
-        activeHighlights.Clear(); // Xóa sạch bộ nhớ list
+        activeHighlights.Clear();
     }
 }

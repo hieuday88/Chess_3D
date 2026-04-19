@@ -1,13 +1,8 @@
 using System;
 using UnityEngine;
-
-/// <summary>
-/// Zobrist Hashing: mỗi (position, piece, color) có một random 64-bit value.
-/// XOR các values của tất cả pieces => hash duy nhất cho mỗi board state.
-/// </summary>
 public static class Zobrist
 {
-    private static ulong[,,] piecesHash;  // [x, y, piece_type_and_color]
+    private static ulong[,,] piecesHash;
     private static ulong whiteToMoveHash;
     private static ulong[] castlingRightsHash = new ulong[4];
     private static ulong[] enPassantFileHash = new ulong[8];
@@ -19,7 +14,6 @@ public static class Zobrist
     {
         if (initialized) return;
 
-        // Pieces hash: 8x8 board * 12 piece types (6 types * 2 colors)
         piecesHash = new ulong[8, 8, 12];
         for (int x = 0; x < 8; x++)
         {
@@ -60,7 +54,6 @@ public static class Zobrist
 
         ulong hash = 0;
 
-        // Hash pieces
         for (int x = 0; x < state.boardWidth; x++)
         {
             for (int y = 0; y < state.boardHeight; y++)
@@ -74,13 +67,11 @@ public static class Zobrist
             }
         }
 
-        // Hash white to move
         if (state.isWhiteTurn)
         {
             hash ^= whiteToMoveHash;
         }
 
-        // Hash castling rights
         for (int i = 0; i < 4; i++)
         {
             if (state.castlingRights[i])
@@ -89,7 +80,6 @@ public static class Zobrist
             }
         }
 
-        // Hash en passant
         if (state.enPassantTarget != new Vector2Int(-1, -1))
         {
             hash ^= enPassantFileHash[state.enPassantTarget.x];

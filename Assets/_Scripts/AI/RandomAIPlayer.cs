@@ -1,9 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-
-/// <summary>
-/// Easy-level AI: picks a random legal move from the current position.
-/// </summary>
 public static class RandomAIPlayer
 {
     public static bool TryPickMove(BoardState state, bool isWhiteTurn, out AIMove move)

@@ -1,15 +1,12 @@
 using UnityEngine;
-
-/// <summary>
-/// Lightweight runtime HUD using OnGUI, useful before building full Canvas UI.
-/// </summary>
 public class GameHUDController : MonoBehaviour
 {
-    private const float ExpandedHeight = 540f;
+    private const float ExpandedHeight = 680f;
     private const float CollapsedHeight = 76f;
 
     private Rect panelRect = new Rect(12, 12, 440, ExpandedHeight);
     private bool isCollapsed;
+    private Vector2 contentScroll;
 
     private GUIStyle titleStyle;
     private GUIStyle sectionStyle;
@@ -30,7 +27,11 @@ public class GameHUDController : MonoBehaviour
         GameManager gm = FindFirstObjectByType<GameManager>();
         GameState gs = GameState.Instance;
 
-        panelRect.height = isCollapsed ? CollapsedHeight : ExpandedHeight;
+        panelRect.width = Mathf.Min(panelRect.width, Mathf.Max(320f, Screen.width - 16f));
+        float expandedHeight = Mathf.Min(ExpandedHeight, Mathf.Max(CollapsedHeight, Screen.height - 20f));
+        panelRect.height = isCollapsed ? CollapsedHeight : expandedHeight;
+        panelRect.x = Mathf.Clamp(panelRect.x, 0f, Mathf.Max(0f, Screen.width - panelRect.width));
+        panelRect.y = Mathf.Clamp(panelRect.y, 0f, Mathf.Max(0f, Screen.height - panelRect.height));
         panelRect = GUI.Window(101, panelRect, _ => DrawWindow(gm, gs), "Game HUD", titleStyle);
     }
 
@@ -110,7 +111,6 @@ public class GameHUDController : MonoBehaviour
             return;
         }
 
-        // Always show Reset button at the top - always visible
         Color oldBackground = GUI.backgroundColor;
         GUI.backgroundColor = new Color(1f, 0.4f, 0.4f, 1f);
         GUILayout.BeginVertical(sectionBoxStyle);
@@ -133,6 +133,9 @@ public class GameHUDController : MonoBehaviour
             return;
         }
 
+        float scrollHeight = Mathf.Max(140f, panelRect.height - 130f);
+        contentScroll = GUILayout.BeginScrollView(contentScroll, GUILayout.Height(scrollHeight));
+
         GUI.backgroundColor = new Color(0.86f, 0.89f, 0.96f, 1f);
 
         GUILayout.BeginVertical(sectionBoxStyle);
@@ -150,21 +153,19 @@ public class GameHUDController : MonoBehaviour
             DrawRow("AI Side", gm.IsAIVsAIMode() ? "Both" : (gm.IsAIWhiteSide() ? "White" : "Black"));
             DrawRow("Difficulty", gm.GetAIDifficultyName());
 
-            // AI thinking status with visual indicator
             bool isThinking = gm.IsAIThinking();
             Color statusBg = GUI.backgroundColor;
             if (isThinking)
             {
-                GUI.backgroundColor = new Color(1f, 1f, 0f, 1f); // Yellow for thinking
+                GUI.backgroundColor = new Color(1f, 1f, 0f, 1f);
             }
             else
             {
-                GUI.backgroundColor = new Color(0.7f, 1f, 0.7f, 1f); // Green for idle
+                GUI.backgroundColor = new Color(0.7f, 1f, 0.7f, 1f);
             }
             DrawRow("Status", isThinking ? "🤔 Thinking..." : "✓ Idle", statusStyle);
             GUI.backgroundColor = statusBg;
 
-            // Think time display
             float currentTime = gm.GetCurrentAIThinkingSeconds();
             float lastTime = gm.GetLastAIThinkingSeconds();
             DrawRow("Think Time", $"{currentTime:0.000}s (last: {lastTime:0.000}s)");
@@ -205,24 +206,20 @@ public class GameHUDController : MonoBehaviour
 
             GUILayout.Space(4);
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Easy", buttonStyle, fullWidth, buttonHeight))
+            int minElo = gm.GetMinAIEloRating();
+            int maxElo = gm.GetMaxAIEloRating();
+            int currentElo = gm.GetAIEloRating();
+            float sliderValue = GUILayout.HorizontalSlider(currentElo, minElo, maxElo, fullWidth);
+            int roundedElo = Mathf.RoundToInt(sliderValue);
+            DrawRow("Target Elo", roundedElo.ToString());
+            if (roundedElo != currentElo)
             {
-                gm.SetAIDifficultyEasy();
+                gm.SetAIEloRating(roundedElo);
             }
-            if (GUILayout.Button("Medium", buttonStyle, fullWidth, buttonHeight))
-            {
-                gm.SetAIDifficultyMedium();
-            }
-            if (GUILayout.Button("Hard", buttonStyle, fullWidth, buttonHeight))
-            {
-                gm.SetAIDifficultyHard();
-            }
-            GUILayout.EndHorizontal();
             GUILayout.EndVertical();
         }
 
-
+        GUILayout.EndScrollView();
 
         GUI.backgroundColor = oldBackground;
 

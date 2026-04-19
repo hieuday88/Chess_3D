@@ -1,26 +1,19 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-
-/// <summary>
-/// Represents a single move with full metadata for history, undo, move legality checking,
-/// and special move handling (en passant, castling, promotion).
-/// </summary>
 [System.Serializable]
 public class MoveData
 {
     public Vector2Int from;
     public Vector2Int to;
     public ChessPiece.PieceType pieceMoved;
-    public ChessPiece.PieceType? capturedPiece; // null if no capture
-    public Vector2Int? capturedAt; // capture square (differs from `to` for en passant)
-    public ChessPiece.PieceType? promotedTo; // null unless pawn promotion
+    public ChessPiece.PieceType? capturedPiece;
+    public Vector2Int? capturedAt;
+    public ChessPiece.PieceType? promotedTo;
     public bool isCastling;
     public bool isEnPassant;
     public Vector2Int? rookFrom;
     public Vector2Int? rookTo;
     public float timestamp;
-    public int moveNumber; // Sequential index in game
+    public int moveNumber;
 
     public MoveData(
         Vector2Int from,
@@ -42,13 +35,9 @@ public class MoveData
         this.rookFrom = null;
         this.rookTo = null;
         this.timestamp = Time.time;
-        this.moveNumber = 0; // Will be set by caller
+        this.moveNumber = 0;
     }
 
-    /// <summary>
-    /// Get algebraic notation representation of move (e.g., "e2-e4", "Nxf6")
-    /// Simplified version; full chess notation would be more complex.
-    /// </summary>
     public string ToAlgebraic()
     {
         char fromFile = (char)('a' + from.x);
@@ -61,7 +50,7 @@ public class MoveData
 
         if (isCastling)
         {
-            return to.x > from.x ? "O-O" : "O-O-O"; // Kingside or Queenside
+            return to.x > from.x ? "O-O" : "O-O-O";
         }
 
         return $"{fromFile}{fromRank}{capture}{toFile}{toRank}{promotion}";

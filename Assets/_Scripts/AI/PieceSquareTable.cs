@@ -1,32 +1,22 @@
 using UnityEngine;
-
-/// <summary>
-/// Piece Square Tables (PST) & Game Phase Detection
-/// Provides position-based bonuses for each piece type and game phase info
-/// Used by advanced evaluation function for better piece placement assessment
-/// </summary>
 public static class PieceSquareTable
 {
-    /// <summary>Game phases for weight adjustment</summary>
     public enum GamePhase { Opening, Midgame, Endgame }
 
     #region Piece Square Tables (8x8, indexed by [x,y])
 
-    /// <summary>Pawn PST - prefer advanced pawns, center control</summary>
     private static readonly int[,] PawnTable = new int[8, 8]
     {
-        //  0   1   2   3   4   5   6   7
-        {   0,  0,  0,  0,  0,  0,  0,  0}, // Rank 1 (white side bottom)
-        {  50, 50, 50, 50, 50, 50, 50, 50}, // Rank 2
-        {  10, 10, 20, 30, 30, 20, 10, 10}, // Rank 3
-        {   5,  5, 10, 25, 25, 10,  5,  5}, // Rank 4
-        {   0,  0,  0, 20, 20,  0,  0,  0}, // Rank 5
-        {   5, -5,-10,  0,  0,-10, -5,  5}, // Rank 6
-        {   5, 10, 10,-20,-20, 10, 10,  5}, // Rank 7
-        {   0,  0,  0,  0,  0,  0,  0,  0}  // Rank 8
+        {   0,  0,  0,  0,  0,  0,  0,  0},
+        {  50, 50, 50, 50, 50, 50, 50, 50},
+        {  10, 10, 20, 30, 30, 20, 10, 10},
+        {   5,  5, 10, 25, 25, 10,  5,  5},
+        {   0,  0,  0, 20, 20,  0,  0,  0},
+        {   5, -5,-10,  0,  0,-10, -5,  5},
+        {   5, 10, 10,-20,-20, 10, 10,  5},
+        {   0,  0,  0,  0,  0,  0,  0,  0}
     };
 
-    /// <summary>Knight PST - prefer center, avoid edges</summary>
     private static readonly int[,] KnightTable = new int[8, 8]
     {
         { -50,-40,-30,-30,-30,-30,-40,-50},
@@ -39,7 +29,6 @@ public static class PieceSquareTable
         { -50,-40,-30,-30,-30,-30,-40,-50}
     };
 
-    /// <summary>Bishop PST - long diagonals, avoid blockade</summary>
     private static readonly int[,] BishopTable = new int[8, 8]
     {
         { -20,-10,-10,-10,-10,-10,-10,-20},
@@ -52,7 +41,6 @@ public static class PieceSquareTable
         { -20,-10,-10,-10,-10,-10,-10,-20}
     };
 
-    /// <summary>Rook PST - central files, 7th rank good in endgame</summary>
     private static readonly int[,] RookTable = new int[8, 8]
     {
         {  0,  0,  0,  0,  0,  0,  0,  0},
@@ -65,7 +53,6 @@ public static class PieceSquareTable
         {  0,  0,  0,  5,  5,  0,  0,  0}
     };
 
-    /// <summary>Queen PST - flexible, avoid edges</summary>
     private static readonly int[,] QueenTable = new int[8, 8]
     {
         { -20,-10,-10, -5, -5,-10,-10,-20},
@@ -78,7 +65,6 @@ public static class PieceSquareTable
         { -20,-10,-10, -5, -5,-10,-10,-20}
     };
 
-    /// <summary>King PST - Opening: hide in corner, Endgame: activity in center</summary>
     private static readonly int[,] KingTableOpening = new int[8, 8]
     {
         { -30,-40,-40,-50,-50,-40,-40,-30},
@@ -107,7 +93,6 @@ public static class PieceSquareTable
 
     #region Evaluation Weights (Different for each game phase)
 
-    /// <summary>Opening phase weights (fullmove <= 10, king safety critical)</summary>
     public struct EvaluationWeights
     {
         public int materialWeight;
@@ -120,7 +105,7 @@ public static class PieceSquareTable
     private static readonly EvaluationWeights OpeningWeights = new EvaluationWeights
     {
         materialWeight = 100,
-        kingSafetyWeight = 200,        // King safety is CRITICAL
+        kingSafetyWeight = 200,
         pawnStructureWeight = 50,
         mobilityWeight = 30,
         pstWeight = 50
@@ -129,7 +114,7 @@ public static class PieceSquareTable
     private static readonly EvaluationWeights MidgameWeights = new EvaluationWeights
     {
         materialWeight = 100,
-        kingSafetyWeight = 100,        // Balanced
+        kingSafetyWeight = 100,
         pawnStructureWeight = 75,
         mobilityWeight = 50,
         pstWeight = 75
@@ -138,8 +123,8 @@ public static class PieceSquareTable
     private static readonly EvaluationWeights EndgameWeights = new EvaluationWeights
     {
         materialWeight = 100,
-        kingSafetyWeight = 50,         // Less critical
-        pawnStructureWeight = 200,     // Pawn promotion is KEY
+        kingSafetyWeight = 50,
+        pawnStructureWeight = 200,
         mobilityWeight = 100,
         pstWeight = 50
     };
@@ -148,10 +133,8 @@ public static class PieceSquareTable
 
     #region Game Phase Detection
 
-    /// <summary>Detect current game phase based on move number and piece count</summary>
     public static GamePhase DetermineGamePhase(BoardState state)
     {
-        // Count pieces (not including pawns and kings)
         int pieceCount = 0;
         for (int x = 0; x < state.boardWidth; x++)
         {
@@ -166,18 +149,15 @@ public static class PieceSquareTable
             }
         }
 
-        // Endgame: few pieces or late game
         if (state.fullmoveNumber > 40 || pieceCount <= 6)
             return GamePhase.Endgame;
 
-        // Opening: early game
         if (state.fullmoveNumber <= 10)
             return GamePhase.Opening;
 
         return GamePhase.Midgame;
     }
 
-    /// <summary>Get evaluation weights for current game phase</summary>
     public static EvaluationWeights GetWeights(GamePhase phase)
     {
         return phase switch
@@ -193,10 +173,8 @@ public static class PieceSquareTable
 
     #region PST Lookup
 
-    /// <summary>Get PST value for a piece at given position</summary>
     public static int GetPieceSquareValue(ChessPiece.PieceType type, Vector2Int pos, bool isWhite, GamePhase phase)
     {
-        // Convert to board coordinates (flip for black)
         int x = pos.x;
         int y = isWhite ? pos.y : 7 - pos.y;
 
@@ -219,7 +197,6 @@ public static class PieceSquareTable
 
     #region Piece Values (for material calculation)
 
-    /// <summary>Base material value of each piece type</summary>
     public static int GetPieceBaseValue(ChessPiece.PieceType type)
     {
         return type switch

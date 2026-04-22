@@ -22,6 +22,11 @@ public class GameHUDController : MonoBehaviour
 
     private void OnGUI()
     {
+        if (FindFirstObjectByType<GameHUDCanvasController>() != null)
+        {
+            return;
+        }
+
         EnsureStyles();
 
         GameManager gm = FindFirstObjectByType<GameManager>();

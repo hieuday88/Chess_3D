@@ -1,124 +1,182 @@
 # Chess 3D (Unity)
 
-Du an co vua 3D xay dung bang Unity, ho tro:
-- Human vs Human
-- Human vs AI
-- AI vs AI
+A 3D chess project built with Unity, featuring playable modes for humans and AI, a hybrid chess engine pipeline, and tools for strength benchmarking.
 
-He thong AI dang dung mo hinh hybrid:
-- Opening Book
-- Endgame Tablebase
-- Online Stockfish (2 endpoint + failover)
-- Minimax fallback
+## Features
 
-## 1. Tong quan
+- Human vs Human mode
+- Human vs AI mode
+- AI vs AI mode
+- Legal move validation with check, checkmate, and stalemate detection
+- Castling support adapted to the current 3D board setup
+- Hybrid AI pipeline:
+	- Opening book
+	- Endgame tablebase
+	- Online Stockfish
+	- Minimax fallback
+- Elo-oriented AI scaling
+- Gauntlet benchmarking and Elo estimation
+- Multi-endpoint Stockfish failover with endpoint health tracking
 
-Du an tap trung vao:
-- Trai nghiem co vua 3D
-- AI co the scale theo Elo
-- Co bo cong cu test/benchmark Elo qua gauntlet
-- Co fallback khi API online loi/rate-limit
+## Project Structure
 
-## 2. Cau truc chinh
+Key scripts:
 
-Mot so script quan trong:
-- `Assets/_Scripts/GameManager.cs`: Dieu phoi gameplay, AI turn, endpoint failover runtime
-- `Assets/_Scripts/Core/GameState.cs`: Trang thai van co, luat move, cap nhat castling rights
-- `Assets/_Scripts/Core/RulesEngine.cs`: Luat hop le, check/checkmate/stalemate, castling logic
-- `Assets/_Scripts/AI/OnlineStockfishService.cs`: Goi endpoint online Stockfish + parse move
-- `Assets/_Scripts/AI/AIGauntlet.cs`: Benchmark hybrid AI vs legacy AI, uoc luong Elo
-- `Assets/_Scripts/Board.cs`: Setup va render ban co/piece tren scene 3D
+- Assets/_Scripts/GameManager.cs
+	- Controls gameplay flow and AI turns
+	- Handles Stockfish endpoint failover in runtime play
 
-## 3. Cai dat va mo project
+- Assets/_Scripts/Core/GameState.cs
+	- Owns board state and move execution
+	- Updates castling rights, en passant target, and move history
 
-Yeu cau:
-- Unity version tuong thich voi project (mo `ProjectSettings/ProjectVersion.txt` de xem chinh xac)
+- Assets/_Scripts/Core/RulesEngine.cs
+	- Core chess legality rules
+	- Check/checkmate/stalemate logic
+	- Castling move generation and validation
 
-Cach mo:
-1. Open Unity Hub
-2. Add/Open folder project
-3. Mo scene trong `Assets/Scenes`
-4. Play trong Editor
+- Assets/_Scripts/AI/OnlineStockfishService.cs
+	- Calls online Stockfish endpoints
+	- Handles endpoint-specific request style and response parsing
 
-## 4. Cach choi co ban
+- Assets/_Scripts/AI/AIGauntlet.cs
+	- Runs Hybrid vs Legacy AI benchmark matches
+	- Reports win/loss/draw stats and estimated Elo
 
-- Click vao quan de chon
-- Cac nuoc hop le duoc highlight
-- Click o dich de di chuyen
-- He thong tu kiem tra nuoc hop le theo RulesEngine
+- Assets/_Scripts/Board.cs
+	- Initializes and renders 3D board pieces
+	- Handles visual piece movement and castling rook animation
 
-## 5. AI va Elo
+## Getting Started
 
-GameManager co slider/range Elo (`600 - 3000`) de scale muc do AI.
+Requirements:
 
-Khi Elo thay doi, he thong se map qua:
-- Stockfish depth
-- movetime (ms)
-- timeout (ms)
+- A compatible Unity Editor version for this project
 
-Luu y quan trong voi endpoint `stockfish.online`:
-- Depth bi gioi han `< 16`
-- Service da tu clamp de tranh loi API
+How to run:
 
-## 6. Online Stockfish failover (2 endpoint)
+1. Open Unity Hub.
+2. Add and open this project folder.
+3. Open a scene from Assets/Scenes.
+4. Press Play in the Editor.
 
-Project ho tro 2 endpoint:
+Tip:
+
+- Check ProjectSettings/ProjectVersion.txt if you need the exact Unity version.
+
+## Basic Gameplay
+
+- Click a piece to select it.
+- Legal destinations are highlighted.
+- Click a highlighted tile to execute the move.
+- Rules are validated before execution.
+
+## Canvas HUD (Scene-Based)
+
+This project now supports a scene-based Canvas HUD via:
+
+- Assets/_Scripts/UI/GameHUDCanvasController.cs
+
+Recommended setup in your scene:
+
+1. Create a Canvas (Screen Space - Overlay).
+2. Create a root panel for the HUD.
+3. Add UI elements:
+	- Buttons: Reset, PvP, PvE, AI vs AI, AI White, AI Black, Collapse
+	- Slider: Elo
+	- Text labels: Turn, Phase, Mode, AI Side, Difficulty, Status, Think Time, Elo Value
+4. Add GameHUDCanvasController to a HUD GameObject.
+5. Assign all UI references in the inspector.
+
+Compatibility behavior:
+
+- If a GameHUDCanvasController exists in the scene, legacy IMGUI HUD is skipped.
+- If neither Canvas HUD nor legacy HUD exists, GameManager auto-creates the legacy HUD as fallback.
+
+## AI Configuration and Elo
+
+The AI strength is controlled by an Elo range in GameManager (600 to 3000).
+
+As Elo changes, the system scales Stockfish parameters such as:
+
+- Search depth
+- Move time in milliseconds
+- Request timeout in milliseconds
+
+Notes:
+
+- For stockfish.online, depth is automatically clamped to meet endpoint limits.
+
+## Online Stockfish Failover
+
+The project supports two Stockfish endpoints:
+
 - Primary endpoint
 - Backup endpoint
 
-Co che:
-1. Thu endpoint uu tien truoc
-2. Neu loi, thu endpoint con lai
-3. Endpoint loi se bi danh dau unhealthy tam thoi (cooldown)
-4. Chi fallback sang endpoint con song
+Failover behavior:
 
-Log se cho biet ro:
-- Endpoint nao loi
-- Ly do loi
-- `retryAfterMs`
-- Trang thai endpoint bi skip khi dang unhealthy
+1. Try the preferred endpoint first.
+2. If it fails, try the other endpoint.
+3. Mark failed endpoints as temporarily unhealthy.
+4. Skip unhealthy endpoints until cooldown expires.
+5. Log endpoint failure reason and retry timing.
 
-## 7. AIGauntlet (benchmark Elo)
+Typical runtime logs include:
 
-`AIGauntlet` dung de do suc manh Hybrid AI so voi Legacy AI:
-- So tran
-- W/L/D
-- Hybrid score
-- Elo delta
-- estimatedHybridElo
-- ti le Stockfish success/failure theo nhom loi
+- Which endpoint failed
+- Error reason
+- retryAfterMs
+- Endpoint skipped due to unhealthy state
 
-Ban co the chay qua Inspector:
+## AIGauntlet (Benchmark and Elo Estimation)
+
+AIGauntlet compares Hybrid AI against Legacy AI over multiple games.
+
+Reported metrics include:
+
+- Games played
+- Win/Loss/Draw counts
+- Hybrid and legacy scores
+- Average think time
+- Stockfish success and failure breakdown
+- Elo delta and estimated hybrid Elo
+
+Run options in the component inspector:
+
 - Run AI Gauntlet
 - Run Elo Calibration Sweep
 
-## 8. Castling voi setup 3D tuy bien
+## Castling in 3D Custom Setups
 
-Project da ho tro castling theo setup vua hien tai tren back rank,
-khong bat buoc vua phai nam o file e nhu setup 2D co dien.
+Castling logic is adapted to the current king setup on the back rank.
+It is not hardcoded to a single 2D classical file assumption, so it works with your 3D arrangement as long as castling conditions are satisfied.
 
-Dieu nay giup giu dung setup 3D ban dang dung ma van nhap thanh hop le.
+## Troubleshooting
 
-## 9. Troubleshooting nhanh
+### 404 Cannot GET
 
-### 9.1 404 `Cannot GET /v1`
-Endpoint dang bi goi sai method/path. Kiem tra endpoint va request style.
+Usually indicates wrong method or path for an endpoint. Verify endpoint URL and request style.
 
-### 9.2 `Missing parameter`
-API can tham so khac voi request hien tai. Kiem tra format fen/depth/movetime.
+### Missing parameter
 
-### 9.3 429 / Access denied
-Bi rate-limit/WAF. Giam tan suat goi, doi cooldown, hoac dung local Stockfish.
+The endpoint expects parameters that are missing or differently named. Verify fen, depth, movetime, and endpoint-specific format.
 
-### 9.4 Depth must be less than 16
-Rang buoc cua `stockfish.online`. Service da tu xu ly clamp.
+### 429 Too Many Requests / Access denied
 
-## 10. Huong mo rong
+You are being rate-limited or blocked by provider protection. Reduce call frequency, increase cooldowns, or use a local Stockfish engine.
 
-- Chuyen sang local Stockfish (UCI) de tranh quota/rate-limit
-- Tang bo test gauntlet 100-200 game de Elo on dinh hon
-- Fine-tune mapping Elo -> depth/movetime theo calibration sweep
+### Depth limit errors
+
+Some endpoints enforce max depth. Keep depth within provider constraints.
+
+## Suggested Next Improvements
+
+- Add local Stockfish (UCI) integration for quota-free analysis
+- Increase gauntlet game count (for example 100 to 200) for more stable Elo estimates
+- Fine-tune Elo-to-Stockfish parameter mapping from calibration results
 
 ## License
 
-MIT License. Xem chi tiet tai file LICENSE.
+This project is licensed under the MIT License.
+See LICENSE for details.

@@ -93,6 +93,12 @@ public class GameManager : MonoBehaviour
     private string primaryEndpointLastError = string.Empty;
     private string backupEndpointLastError = string.Empty;
 
+    void Awake()
+    {
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = 60;
+    }
+
     void Start()
     {
         Board.Instance.Init();
@@ -108,7 +114,9 @@ public class GameManager : MonoBehaviour
             GameState.Instance.SyncFromBoard(Board.Instance.chess, Board.Instance.width, Board.Instance.height);
         }
 
-        if (FindFirstObjectByType<GameHUDController>() == null)
+        bool hasLegacyHud = FindFirstObjectByType<GameHUDController>() != null;
+        bool hasCanvasHud = FindFirstObjectByType<GameHUDCanvasController>() != null;
+        if (!hasLegacyHud && !hasCanvasHud)
         {
             GameObject hudObj = new GameObject("GameHUD");
             hudObj.AddComponent<GameHUDController>();
